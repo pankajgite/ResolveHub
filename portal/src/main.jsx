@@ -1,6 +1,6 @@
-﻿import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Building2 from 'lucide-react/icons/building-2'
 import UserRound from 'lucide-react/icons/user-round'
 import Check from 'lucide-react/icons/check'
@@ -14,6 +14,7 @@ import { Field, Submit, ErrorMessage, Loading } from './components'
 import { validate } from './validation'
 import { registration, messageFor } from './api'
 import Artwork from './Artwork'
+import { AuthProvider, Login, ProtectedDashboard } from './Auth'
 
 const key = 'resolvehub.pending'
 function restore() {
@@ -77,6 +78,7 @@ function Register({ onRegistered }) {
       <Submit busy={busy} pending="Creating workspace…">Create workspace</Submit>
       <p className="note"><LockKeyhole size={14}/>We’ll send a verification code to your administrator email.</p>
     </form>
+    <p className="note">Already registered? <Link to="/login">Sign in</Link></p>
   </>
 }
 
@@ -135,11 +137,12 @@ function Success() {
     <CircleCheck className="badge"/>
     <p className="eyebrow">Step 3 of 3</p>
     <h1>Workspace ready</h1>
-    <p className="intro">Your email is verified and your organization is active. You can close this tab.</p>
+    <p className="intro">Your email is verified and your organization is active. Sign in to continue.</p>
+    <Link to="/login" className="primary">Continue to sign in</Link>
   </div>
 }
 
-function App() {
+function Registration() {
   const [pending, setPending] = useState(restore)
   const [verified, setVerified] = useState(false)
 
@@ -180,7 +183,15 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')).render(<BrowserRouter><App/></BrowserRouter>)
+createRoot(document.getElementById('root')).render(<BrowserRouter>
+  <AuthProvider>
+    <Routes>
+      <Route path="/login" element={<Login/>}/>
+      <Route path="/dashboard" element={<ProtectedDashboard/>}/>
+      <Route path="*" element={<Registration/>}/>
+    </Routes>
+  </AuthProvider>
+</BrowserRouter>)
 
 
 

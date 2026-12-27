@@ -1,0 +1,28 @@
+a { color:var(--accent); font-weight:650; text-underline-offset:3px }
+.login fieldset { display:grid; gap:20px }
+.login .note { flex-wrap:wrap }
+.login .art { max-height:65%; bottom:10% }
+.checking { min-height:100svh; justify-items:center }
+.dashboard { display:grid; grid-template-columns:265px minmax(0,1fr); min-height:100svh; background:#f4f8f8; overflow-wrap:anywhere }
+.dashboard aside { padding:32px 24px; gap:54px }
+.dashboard aside span { background:#ffffff15; border-radius:10px; padding:14px; color:#83f5da; font-weight:600 }
+.dashboard header { background:white; padding:24px 6%; display:flex; align-items:center; justify-content:space-between; gap:18px; border-bottom:1px solid var(--line) }
+.dashboard header button { display:flex; align-items:center; gap:8px; flex-shrink:0; font-size:14px }
+.dashboard main { display:block; padding:60px 6% }
+.dashboard section { background:white; max-width:680px; border:1px solid var(--line); border-radius:16px; padding:30px; margin-top:32px }
+.dashboard h2 { font-size:19px; margin:0 0 24px; letter-spacing:-.4px }
+.dashboard dl { display:grid; grid-template-columns:150px 1fr; gap:22px; font-size:15px; margin:0 }
+.dashboard dt { color:var(--muted) }
+.dashboard dd { margin:0; font-weight:550 }
+.dashboard dd span { display:inline-block; margin:0 6px 5px 0; padding:6px 10px; font-size:12px; background:#daf7ef; color:#005e55; border-radius:6px }
+@media(max-width:900px) {
+  .dashboard { display:block }
+  .dashboard aside { gap:12px; padding:18px 6% }
+  .dashboard aside span { font-size:13px; padding:9px }
+  .dashboard main { padding-top:36px }
+}
+@media(max-width:580px) {
+  .dashboard dl { grid-template-columns:1fr; gap:6px }
+  .dashboard dd + dt { margin-top:12px }
+  .dashboard section { padding:22px }
+}

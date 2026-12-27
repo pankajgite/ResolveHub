@@ -1,0 +1,316 @@
+{
+  "info": {
+    "name": "ResolveHub | Staff authentication",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Start the local Identity Service with AUTH_LOCAL_HTTP=true. Enable cookies. Supply a verified account and password in Postman Vault. Run the entire folder in order with the Collection Runner. Access and CSRF values use transient run variables only."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081/api/v1/auth/staff"
+    },
+    {
+      "key": "organizationSlug",
+      "value": "acme-support"
+    },
+    {
+      "key": "email",
+      "value": "admin@example.org"
+    }
+  ],
+  "item": [
+    {
+      "name": "csrf",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/csrf",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"csrf\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/csrf",
+            "header": []
+          },
+          "status": "OK",
+          "code": 200,
+          "body": "{\n  \"headerName\": \"X-XSRF-TOKEN\",\n  \"token\": \"<masked token>\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/login",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"organizationSlug\": \"{{organizationSlug}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{vault:staffPassword}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"access\", pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/login",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{csrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organizationSlug\": \"{{organizationSlug}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{vault:staffPassword}}\"\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "body": "{\n  \"accessToken\": \"<signed JWT>\",\n  \"user\": {\n    \"staffId\": \"b12bd01a-11b3-4f12-b7ca-741d327d6220\",\n    \"displayName\": \"Alex Morgan\",\n    \"email\": \"admin@example.org\",\n    \"organizationId\": \"fb271f76-7697-4045-bebe-6e78762be20c\",\n    \"organizationName\": \"Acme Support\",\n    \"organizationSlug\": \"acme-support\",\n    \"membershipId\": \"ba590cf6-a8e2-46d3-ba93-88fbee0ac3fc\",\n    \"roles\": [\n      \"ORG_ADMIN\"\n    ],\n    \"permissions\": [\n      \"API_KEY_ROTATE\",\n      \"APPLICATION_MANAGE\",\n      \"STAFF_MANAGE\",\n      \"TEAM_MANAGE\",\n      \"TENANT_MANAGE\",\n      \"TENANT_READ\"\n    ]\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "me",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/me",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "body": "{\n  \"staffId\": \"b12bd01a-11b3-4f12-b7ca-741d327d6220\",\n  \"displayName\": \"Alex Morgan\",\n  \"email\": \"admin@example.org\",\n  \"organizationId\": \"fb271f76-7697-4045-bebe-6e78762be20c\",\n  \"organizationName\": \"Acme Support\",\n  \"organizationSlug\": \"acme-support\",\n  \"membershipId\": \"ba590cf6-a8e2-46d3-ba93-88fbee0ac3fc\",\n  \"roles\": [\n    \"ORG_ADMIN\"\n  ],\n  \"permissions\": [\n    \"API_KEY_ROTATE\",\n    \"APPLICATION_MANAGE\",\n    \"STAFF_MANAGE\",\n    \"TEAM_MANAGE\",\n    \"TENANT_MANAGE\",\n    \"TENANT_READ\"\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "refresh",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/refresh",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{csrf}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"access\", pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/refresh",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "body": "{\n  \"accessToken\": \"<signed JWT>\",\n  \"user\": {\n    \"staffId\": \"b12bd01a-11b3-4f12-b7ca-741d327d6220\",\n    \"displayName\": \"Alex Morgan\",\n    \"email\": \"admin@example.org\",\n    \"organizationId\": \"fb271f76-7697-4045-bebe-6e78762be20c\",\n    \"organizationName\": \"Acme Support\",\n    \"organizationSlug\": \"acme-support\",\n    \"membershipId\": \"ba590cf6-a8e2-46d3-ba93-88fbee0ac3fc\",\n    \"roles\": [\n      \"ORG_ADMIN\"\n    ],\n    \"permissions\": [\n      \"API_KEY_ROTATE\",\n      \"APPLICATION_MANAGE\",\n      \"STAFF_MANAGE\",\n      \"TEAM_MANAGE\",\n      \"TENANT_MANAGE\",\n      \"TENANT_READ\"\n    ]\n  }\n}"
+        }
+      ]
+    },
+    {
+      "name": "me after rotation",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/me",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ]
+          },
+          "status": "OK",
+          "code": 200,
+          "body": "{\n  \"staffId\": \"b12bd01a-11b3-4f12-b7ca-741d327d6220\",\n  \"displayName\": \"Alex Morgan\",\n  \"email\": \"admin@example.org\",\n  \"organizationId\": \"fb271f76-7697-4045-bebe-6e78762be20c\",\n  \"organizationName\": \"Acme Support\",\n  \"organizationSlug\": \"acme-support\",\n  \"membershipId\": \"ba590cf6-a8e2-46d3-ba93-88fbee0ac3fc\",\n  \"roles\": [\n    \"ORG_ADMIN\"\n  ],\n  \"permissions\": [\n    \"API_KEY_ROTATE\",\n    \"APPLICATION_MANAGE\",\n    \"STAFF_MANAGE\",\n    \"TEAM_MANAGE\",\n    \"TENANT_MANAGE\",\n    \"TENANT_READ\"\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "logout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/logout",
+        "header": [
+          {
+            "key": "X-XSRF-TOKEN",
+            "value": "{{csrf}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "POST",
+            "url": "{{baseUrl}}/logout",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{csrf}}"
+              }
+            ]
+          },
+          "status": "No Content",
+          "code": 204,
+          "body": ""
+        }
+      ]
+    },
+    {
+      "name": "jwks",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/jwks",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Expected status\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "GET",
+            "url": "{{baseUrl}}/jwks",
+            "header": []
+          },
+          "status": "OK",
+          "code": 200,
+          "body": "{\n  \"keys\": [\n    {\n      \"kty\": \"RSA\",\n      \"kid\": \"<key id>\",\n      \"n\": \"<modulus>\",\n      \"e\": \"AQAB\",\n      \"alg\": \"RS256\",\n      \"use\": \"sig\"\n    }\n  ]\n}"
+        }
+      ]
+    }
+  ]
+}

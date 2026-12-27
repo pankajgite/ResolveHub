@@ -1,0 +1,223 @@
+﻿ResolveHub | Milestone 1, Phase 4
+Staff authentication and session management
+Completed and verified, including the local startup fix on 28 December 2026
+
+1. What changed
+---------------
+Verified staff can sign in to a specific organization, view their dashboard,
+restore a session after a browser reload and sign out. Email verification
+links to login without signing the administrator in automatically.
+
+Reviewed the README, SRS, HLD, Identity database design, Maven configuration,
+existing migrations, Java implementation, React portal and regression tests.
+Preserved registration, email verification, resend and tenant-scoped RBAC.
+The API Gateway and applied migrations V1-V5 were unchanged.
+
+2. Database and audit
+---------------------
+V6__staff_sessions.sql added three tables.
+
+auth_sessions
+  STAFF sessions reference one tenant, membership and staff account through
+  a composite foreign key. Sessions record issuance, expiry, revocation time
+  and reason. The absolute lifetime is seven days from login.
+
+refresh_tokens
+  Stores only unique SHA-256 digests of opaque 32-byte random tokens.
+  Tracks issuance, expiry, use, revocation and replacement. A composite
+  foreign key requires replacements to belong to the same session. A partial
+  unique index permits one unused, unrevoked token per session.
+
+identity_audit_logs
+  Records login, throttling, refresh, replay, inactive-account and logout
+  events with outcomes, timestamps and applicable actor and session IDs.
+  No passwords, OTPs, raw tokens or signing keys are recorded.
+
+Indexes support staff session lookup, expiration and audit history.
+The local development database subsequently reported schema version 6,
+all six migrations validated and no migration pending.
+
+3. Identity Service API
+-----------------------
+Base URL for local development is http://localhost:8081/api/v1/auth/staff
+
+GET  /csrf     Returns a masked CSRF token and header name. Sets CSRF cookie.
+POST /login    Accepts organizationSlug, email and password. Returns the
+               access JWT and staff context and sets RH_REFRESH.
+POST /refresh  Rotates RH_REFRESH and returns a fresh access JWT and context.
+POST /logout   Revokes the cookie's session and tokens, clears the cookie
+               and returns HTTP 204.
+GET  /me       Requires a valid bearer JWT. Returns staff ID, display name,
+               email, organization ID, name, slug, membership ID, current
+               tenant roles and permissions.
+GET  /jwks     Publishes the public RSA verification key only.
+
+Login, refresh and logout require the CSRF cookie and the masked token
+in the header named by /csrf. Invalid authentication returns HTTP 401.
+Access denial and failed CSRF checks return HTTP 403. The three existing
+registration POST routes remain public. Unimplemented routes are denied.
+
+4. Authentication and authorization
+------------------------------------
+Login normalizes the organization slug and email. Spring Security checks
+the BCrypt password. Staff must be active and verified, and the requested
+tenant and membership must both be active. Generic failures avoid revealing
+which credential or eligibility check failed.
+
+RS256 JWTs use external persistent RSA keys. Access lifetime is 15 minutes,
+capped at the session deadline. Claims include iss, aud, sub, jti, sid, iat,
+exp, tenant_id, membership_id, session_type, roles and permissions.
+The decoder checks the signature, algorithm, issuer, audience and expiry.
+The bearer converter checks the current session, subject and tenant binding,
+reloads account and membership status and resolves current database grants.
+Platform grants are excluded. Revoked access cannot be restored by stale
+JWT claims or client-supplied roles.
+
+RH_REFRESH is HttpOnly, SameSite=Lax and scoped to /api/v1/auth/staff.
+Secure is enabled by default. AUTH_LOCAL_HTTP=true is for local HTTP only.
+
+Rotation resolves the session ID from the token digest, locks the session
+row and reloads the token. The transaction marks the old token used and
+inserts its successor without extending the session. Reusing a spent token
+revokes the session and every token in it. Revocation commits before the
+401 response, including when two concurrent requests use the same token.
+
+5. React portal
+---------------
+/login       Organization slug, email, password visibility, validation,
+             loading and error states and a registration link.
+/dashboard   Protected responsive dashboard with organization details,
+             staff information, assigned roles and sign out.
+/success     Registration confirmation now links to sign in.
+
+AuthProvider and useAuth manage staff context and initialization. Axios
+keeps the JWT in memory and attaches it to protected requests. Neither
+access nor refresh tokens are written to localStorage or sessionStorage.
+The existing pending registration ID and resend deadline still use sessionStorage.
+
+Reloading /dashboard restores the session via refresh and /me. The portal
+checks current access on window focus and every minute. Concurrent requests
+share a single refresh promise. A protected request retries once after 401.
+Failed refresh clears authentication and returns the user to login.
+Web Locks coordinate cookie changes across supported tabs. BroadcastChannel
+signals login and logout to other tabs.
+
+6. Verification results
+-----------------------
+Backend: Java 21, Maven 3.9.16, Spring Boot 4.2.1 and isolated PostgreSQL 18.
+Maven verify and Hibernate validation passed. Flyway applied V1-V6.
+
+  IdentityRepositoryTests              1
+  IdentityServiceApplicationTests      1
+  RbacRepositoryTests                 18
+  RegistrationTests                   12
+  StaffSessionTests                    7
+  VerificationCodesTests               1
+  Total                               40 passed, 0 failures, 0 errors, 0 skipped
+
+Staff tests exercised login and eligibility failures, multiple tenants,
+cross-tenant claim rejection, changed grants, invalid signatures, issuer,
+audience and expiry, CSRF, rotation, replay, concurrent refresh, session
+expiration, logout and revocation. Registration tests used mocked email.
+
+Frontend: Vite production build passed. Seven Playwright tests passed in
+Chrome with mocked API responses, including four authentication scenarios
+and three registration scenarios. Tested desktop and mobile widths, invalid
+login, protected navigation, restoration, token expiry, failed refresh,
+logout and existing registration behavior.
+
+Separate live integration: Chrome used the built portal on 127.0.0.1:5197
+and the packaged Identity Service on 127.0.0.1:18081 with real PostgreSQL,
+temporary external RSA files and a verified test staff account. No API mocks.
+CSRF returned 200, login 200, dashboard reload and refresh 200, /me 200,
+logout 204 and post-logout refresh 401 with a redirect to login.
+The temporary servers were stopped. Temporary PostgreSQL data directories
+remain in the OS temporary folder. Live SMTP was outside this check.
+The authentication Postman collection parsed successfully. It was not run
+in Postman.
+
+7. Local startup issue and resolution
+-------------------------------------
+The IntelliJ launch failed because AUTH_PRIVATE_KEY_PATH was unresolved.
+The local key folder and both key path settings were missing. PostgreSQL,
+Flyway and Hibernate had already initialized successfully.
+
+Created a persistent 3072-bit RSA pair outside Git in a user-only folder.
+Added these settings to the IntelliJ Identity Service run configuration:
+
+AUTH_PRIVATE_KEY_PATH=C:\Users\panka\.resolvehub\staff-private.pem
+AUTH_PUBLIC_KEY_PATH=C:\Users\panka\.resolvehub\staff-public.pem
+AUTH_LOCAL_HTTP=true
+
+Retained the existing DB, SMTP and registration HMAC settings. Verified
+packaged startup with the saved configuration against the local database
+on a temporary loopback port. JWKS returned HTTP 200 with a public RS256
+key and no private material. Stopped the verification process. The fix
+required no Java or database changes. Reuse the key files across restarts.
+
+8. Files created
+----------------
+identity-service/README.md
+identity-service/postman/Authentication.postman_collection.json
+identity-service/src/main/resources/db/migration/V6__staff_sessions.sql
+
+Under identity-service/src/main/java/com/resolvehub/identity/
+  config/SigningConfig.java
+  controller/StaffAuthController.java
+  dto/request/LoginRequest.java
+  dto/response/StaffContext.java
+  entity/AuthSession.java
+  entity/RefreshToken.java
+  entity/IdentityAuditLog.java
+  repository/AuthSessionRepository.java
+  repository/RefreshTokenRepository.java
+  repository/IdentityAuditLogRepository.java
+  security/AccessTokens.java
+  security/LoginLimiter.java
+  service/StaffSessions.java
+
+Under identity-service/src/test/java/com/resolvehub/identity/
+  StaffSessionTests.java
+  TestSigningKeys.java
+
+portal/src/Auth.jsx
+portal/src/authApi.js
+portal/src/auth.css
+portal/tests/auth.spec.js
+
+9. Files modified
+-----------------
+identity-service/src/main/java/com/resolvehub/identity/config/RegistrationConfig.java
+identity-service/src/main/resources/application.properties
+identity-service/src/test/resources/application-default.properties
+portal/src/main.jsx
+portal/README.md
+.idea/workspace.xml (local IntelliJ run configuration)
+done.txt (this consolidated completion report)
+
+10. Run and review
+------------------
+Start Identity Service in IntelliJ on port 8081. From portal/ run npm run dev.
+Visit http://localhost:5173/login using a verified organization administrator.
+The Vite development proxy forwards /api to Identity Service.
+
+Backend tests: mvn -f identity-service/pom.xml verify from the repository root
+with a disposable PostgreSQL database and the default Spring profile.
+Portal tests: npm test from portal/ with Google Chrome installed.
+Production build: npm run build from portal/.
+
+See identity-service/README.md for environment settings, persistent key
+generation, example requests and responses, rotation and sequence diagram.
+See portal/README.md for frontend configuration and browser behavior.
+
+11. Remaining limitations and phase boundary
+--------------------------------------------
+Production release blocker: login limits currently apply per JVM per minute
+(10 attempts per normalized email and 60 per direct remote IP). Shared rate
+limits and trusted proxy configuration are still needed before production.
+Use one tab where Web Locks are unavailable. Signing uses one active key.
+Overlapping key rotation and automatic audit/token retention remain pending.
+
+No password reset, invitation, platform login, application management, API
+keys, SDK, Gateway, Kafka, Redis, Kubernetes or Phase 5 work was introduced.
+Phase 4 is complete and ready for review.
