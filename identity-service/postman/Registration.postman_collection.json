@@ -1,0 +1,201 @@
+{
+  "info": {
+    "name": "ResolveHub | Staff registration",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Set adminEmail to your inbox. Use Vault for registrationPassword and verificationCode. Resend is optional before verification. Use a new slug and address each run."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@example.org"
+    },
+    {
+      "key": "registrationId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Register organization",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/staff/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"organizationName\": \"Acme Support\",\n  \"organizationSlug\": \"acme-support\",\n  \"contactEmail\": \"{{adminEmail}}\",\n  \"adminName\": \"Alex Morgan\",\n  \"adminEmail\": \"{{adminEmail}}\",\n  \"password\": \"{{vault:registrationPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/staff/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organizationName\": \"Acme Support\",\n  \"organizationSlug\": \"acme-support\",\n  \"contactEmail\": \"{{adminEmail}}\",\n  \"adminName\": \"Alex Morgan\",\n  \"adminEmail\": \"{{adminEmail}}\",\n  \"password\": \"{{vault:registrationPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Accepted",
+          "code": 202,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"code\": \"VERIFICATION_PENDING\",\n  \"registrationId\": \"24bde639-8cd7-4bde-9c5f-f682f9125564\"\n}"
+        }
+      ],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 202) {",
+              "    pm.collectionVariables.set(\"registrationId\", pm.response.json().registrationId);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify email",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/staff/verify-email",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"registrationId\": \"{{registrationId}}\",\n  \"code\": \"{{vault:verificationCode}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/staff/verify-email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registrationId\": \"{{registrationId}}\",\n  \"code\": \"{{vault:verificationCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"code\": \"EMAIL_VERIFIED\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Resend verification (optional)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/staff/resend-verification",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"registrationId\": \"{{registrationId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [
+        {
+          "name": "Success",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/staff/resend-verification",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registrationId\": \"{{registrationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "status": "Accepted",
+          "code": 202,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"code\": \"RESEND_ACCEPTED\"\n}"
+        }
+      ]
+    }
+  ]
+}
