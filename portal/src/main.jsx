@@ -13,6 +13,7 @@ import './styles.css'
 import { Field, Submit, ErrorMessage, Loading } from './components'
 import { validate } from './validation'
 import { registration, messageFor } from './api'
+import { Acceptance } from './Management'
 import Artwork from './Artwork'
 import { AuthProvider, Login, ProtectedDashboard } from './Auth'
 
@@ -187,7 +188,8 @@ createRoot(document.getElementById('root')).render(<BrowserRouter>
   <AuthProvider>
     <Routes>
       <Route path="/login" element={<Login/>}/>
-      <Route path="/dashboard" element={<ProtectedDashboard/>}/>
+      <Route path="/dashboard/*" element={<ProtectedDashboard/>}/>
+      <Route path="/accept-invitation" element={<Acceptance/>}/>
       <Route path="*" element={<Registration/>}/>
     </Routes>
   </AuthProvider>

@@ -4,7 +4,7 @@
 
 ResolveHub enables organizations to integrate AI-assisted customer support into their existing applications using a reusable Java SDK (including a Spring Boot starter) and an embeddable web widget. Customers can ask questions against organization-specific knowledge, check their own support tickets, or escalate unresolved issues to a human support agent without losing the conversation history.
 
-> **Project status:** Planning complete for requirements; implementation not started. The SRS v1.0 is approved, and HLD v1.0 is the proposed architecture baseline. Features, interfaces, and performance goals below describe the intended application, not completed or tested functionality.
+> **Milestone 1, Phase 5.** Staff registration and authentication run through the WebFlux Gateway. The remaining platform sections describe the target architecture.
 
 ## Table of Contents
 
@@ -43,7 +43,7 @@ Level 3 autonomous business agents, direct access to customer application databa
 
 ## System architecture
 
-The initial backend has **three domain microservices and one API Gateway**. Each domain service owns its data. Kafka, Redis, and MinIO are supporting infrastructure, not independent application services.
+The planned backend has **three domain microservices and one API Gateway**. Each domain service owns its data. Kafka, Redis, and MinIO are supporting infrastructure, not independent application services.
 
 ```mermaid
 flowchart TB
@@ -119,7 +119,7 @@ Notifications and SLA monitoring are Helpdesk modules. The indexing worker belon
 | DevOps | Docker/Compose, GitHub Actions, Actuator, Micrometer | Reproducible deployment, CI and initial metrics |
 | After MVP | Kubernetes, centralized logs, distributed tracing, Grafana/Prometheus | Advanced deployment, scaling and observability |
 
-Specific compatible Spring Boot, Spring Cloud and Spring AI versions, provider choices, and dependency versions will be selected during project initialization and pinned in the build.
+The parent POM pins Spring Boot and Spring Cloud. Spring AI is deferred.
 
 ## End-to-end workflow
 
@@ -268,7 +268,7 @@ Proposed Maven monorepo structure (directories will be created as each milestone
 ```text
 resolvehub/
 ├── pom.xml
-├── gateway/
+├── api-gateway/
 ├── identity-service/
 ├── helpdesk-service/
 ├── ai-service/
@@ -295,43 +295,27 @@ Each service will be organized around API/controller, application/use-case, doma
 
 ## Getting started
 
-### Development prerequisites
+The running stack uses Java 21, Maven, Spring Boot 4.2.1, Spring Cloud
+2026.0.1, PostgreSQL, Node.js and npm.
 
-- JDK 21 and Maven (or Maven Wrapper once added).
-- Node.js and npm for the React portal and widget.
-- Docker with Compose support.
-- Git and an IDE of your choice.
-- An LLM/embedding provider credential only when the AI milestone begins.
+1. Configure and start [Identity Service](identity-service/README.md) on
+   port 8081. Use its existing RSA files and SMTP settings.
+2. Start [API Gateway](api-gateway/README.md) on port 8080 with
+   `mvn -f api-gateway/pom.xml spring-boot:run`. Check
+   http://localhost:8080/actuator/health.
+3. From [portal](portal/README.md) run `npm ci` then `npm run dev`.
+   Open http://localhost:5173/register or /login.
 
-### First milestone: repository and Identity Service
+Browser -> same-origin /api -> Gateway -> Identity -> PostgreSQL.
+Gateway validates RS256 JWTs using Identity JWKS. Identity checks current
+sessions and grants and owns cookies and CSRF. In production expose only
+approved public ingress routes over HTTPS. Keep internal service and database
+ports private. Distributed login throttling is a production release blocker.
 
-1. Create the GitHub repository and place this README at its root.
-2. Add the approved SRS and proposed HLD to `docs/` if they are suitable for public sharing.
-3. Finalize the Identity Service ER diagram, constraints and role-permission matrix.
-4. Bootstrap the Maven parent, Identity Service, PostgreSQL development database and Flyway migrations.
-5. Implement tenant registration, application management, API key issuance/rotation, staff authentication and tenant isolation.
-6. Add Gateway routing and a minimal admin UI. Test two organizations and multiple applications before building other services.
-
-### Local run commands (planned)
-
-After the project modules, environment template and Compose file have been committed, the intended workflow is:
-
-```bash
-# From the repository root; only after Maven Wrapper and modules exist
-./mvnw verify
-
-# After dev infrastructure and service definitions have been added
-docker compose -f deploy/compose.yaml up -d --build
-
-# After portal has been initialized
-cd portal
-npm ci
-npm run dev
-```
-
-On Windows, use `mvnw.cmd verify` instead of `./mvnw verify`. These commands are examples of the planned developer workflow; there is no runnable implementation yet.
-
-Keep local environment variables in a gitignored `.env` file or OS environment; publish a non-secret `.env.example` only. Never commit API keys, DB passwords, JWT signing material, model credentials, actual customer documents or production logs.
+For tests use a disposable PostgreSQL database and run `mvn verify` from
+the repository root. Run `npm test` from portal/ with Chrome installed.
+Import the [Gateway environment](api-gateway/ResolveHub-Gateway.postman_environment.json)
+and the two collections under identity-service/postman/ for manual testing.
 
 ## Development roadmap
 
@@ -377,9 +361,6 @@ Benchmark with a documented test workload; initial data target is five tenants, 
 
 ## Documentation
 
-The project is derived from **ResolveHub SRS v1.0** (approved 25 December 2026) and **ResolveHub HLD v1.0** (proposed architecture, 25 December 2026). Copy the documents into `docs/` to maintain the design baseline, and update this README as actual implementation decisions and test results become available.
+See the SRS, HLD and Identity database design under doc/.
 
-Next deliverables: Identity Service ER diagram, permission matrix, initial API contracts, architecture decision records, and environment/run instructions.
-
-**Author:** Pankaj Gite  
-**Project status:** Architecture and requirements prepared; development pending.
+See the [Gateway guide](api-gateway/README.md) for the current route table and operational limits.

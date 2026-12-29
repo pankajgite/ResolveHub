@@ -56,7 +56,10 @@ public class StaffSessions {
         var user = staff.findByNormalizedEmail(request.email()).orElseThrow();
         var membership = tenants.findBySlug(request.organizationSlug())
                 .flatMap(t -> memberships.findByTenant_IdAndStaffUser_Id(t.getId(), user.getId()));
-        if (membership.isEmpty() || !eligible(membership.get())) return failure(null, "LOGIN");
+        if (membership.isEmpty()) return failure(null, "LOGIN");
+        // Finish issuing before a competing membership suspension revokes sessions.
+        em.refresh(membership.get(), jakarta.persistence.LockModeType.PESSIMISTIC_READ);
+        if (!eligible(membership.get())) return failure(null, "LOGIN");
         Instant now = clock.instant();
         var session = new AuthSession(membership.get(), now);
         em.persist(session);

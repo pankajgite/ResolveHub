@@ -103,6 +103,184 @@ class StaffSessionTests {
         return post("refresh", cookie, Map.of(), true);
     }
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.resolvehub.identity.service.EmailService mail;
+    private final Map<String,String> links = new ConcurrentHashMap<>();
+    private static final String ORG = "/api/v1/organizations/me";
+    private static final String STAFF = ORG + "/staff";
+
+    @BeforeEach
+    void captureInvites() {
+        org.mockito.Mockito.doAnswer(call -> {
+            String body = call.getArgument(2);
+            links.put(call.getArgument(0),body.substring(body.indexOf("#challengeId=")+1));
+            return null;
+        }).when(mail).send(org.mockito.Mockito.anyString(),org.mockito.Mockito.anyString(),org.mockito.Mockito.anyString());
+    }
+
+    HttpResponse<String> manage(String token, String method, String path, Object body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("Content-Type","application/json").header("Authorization","Bearer " + token)
+                .method(method,body == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        return client.send(request.build(),HttpResponse.BodyHandlers.ofString());
+    }
+
+    HttpResponse<String> invite(String token, String address) throws Exception {
+        return manage(token,"POST",STAFF+"/invitations",Map.of("displayName","Rahul","email",address));
+    }
+
+    int accept(String link, String secret) throws Exception {
+        var parts = link.split("&token=");
+        return post("accept-invitation",null,Map.of("challengeId",parts[0].substring(12),
+                "token",parts[1],"password",secret),false).statusCode();
+    }
+
+    HttpResponse<String> employee(UUID org, String address, String secret) throws Exception {
+        return post("login",null,Map.of("organizationSlug",org.toString(),"email",address,"password",secret),true);
+    }
+
+    List<Integer> parallel(Callable<Integer> first, Callable<Integer> second) throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var gate = new CyclicBarrier(2);
+            var a = pool.submit(() -> { gate.await(); return first.call(); });
+            var b = pool.submit(() -> { gate.await(); return second.call(); });
+            return List.of(a.get(60,TimeUnit.SECONDS),b.get(60,TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void organizationAndDirectory() throws Exception {
+        String admin = field(login(),"accessToken");
+        var update = manage(admin,"PATCH",ORG,Map.of("name","Updated","contactEmail","mail@example.org"));
+        assertThat(update.statusCode()).isEqualTo(200);
+        assertThat(update.body()).contains("Updated",tenant.toString());
+        String address = UUID.randomUUID()+"@example.org";
+        var invitation = invite(admin,address);
+        assertThat(invitation.statusCode()).isEqualTo(202);
+        assertThat(invitation.body()).doesNotContain("token","challengeId");
+        String id = field(invitation,"membershipId");
+        var list = manage(admin,"GET",STAFF+"?search=rah&status=INVITED&size=1&sort=email",null);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains(id,address).doesNotContain("password","digest");
+        assertThat(manage(admin,"GET",STAFF+"?page=1&size=1",null).body()).contains(id);
+        assertThat(manage(admin,"GET",STAFF+"?size=101",null).statusCode()).isEqualTo(400);
+        assertThat(manage(admin,"GET",STAFF+"?sort=other",null).statusCode()).isEqualTo(400);
+        assertThat(accept(links.get(address),password)).isEqualTo(200);
+        String member = field(employee(tenant,address,password),"accessToken");
+        assertThat(manage(member,"GET",STAFF,null).statusCode()).isEqualTo(403);
+        assertThat(manage(member,"PATCH",ORG,Map.of("name","Denied")).statusCode()).isEqualTo(403);
+        assertThat(invite(member,UUID.randomUUID()+"@example.org").statusCode()).isEqualTo(403);
+        assertThat(manage(admin,"GET",STAFF+"/"+id,null).body()).contains("ACTIVE");
+        assertThat(db.queryForObject("select count(*) from identity_audit_logs where tenant_id=? and action='INVITATION_ACCEPTED'",
+                Integer.class,tenant)).isOne();
+    }
+
+    @Test
+    void twoTenantsAndScopedRevocation() throws Exception {
+        UUID other = UUID.randomUUID();
+        addTenant(other,true);
+        var first = field(login(),"accessToken");
+        var second = field(login(other,password),"accessToken");
+        String address = UUID.randomUUID()+"@example.org";
+        var a = invite(first,address);
+        String linkA = links.get(address);
+        var b = invite(second,address);
+        String linkB = links.get(address);
+        assertThat(accept(linkA,password)).isEqualTo(200);
+        assertThat(accept(linkB,password+"x")).isEqualTo(400);
+        assertThat(accept(linkB,password)).isEqualTo(200);
+        var one = employee(tenant,address,password);
+        var two = employee(other,address,password);
+        String target = STAFF+"/"+field(a,"membershipId");
+        assertThat(manage(second,"GET",target,null).statusCode()).isEqualTo(404);
+        assertThat(manage(first,"PATCH",STAFF+"/"+field(b,"membershipId")+"/status",Map.of("status","SUSPENDED")).statusCode()).isEqualTo(404);
+        assertThat(manage(first,"PATCH",target+"/status",Map.of("status","SUSPENDED")).statusCode()).isEqualTo(204);
+        assertThat(get("me",field(one,"accessToken")).statusCode()).isEqualTo(401);
+        assertThat(refresh(cookie(one,"RH_REFRESH")).statusCode()).isEqualTo(401);
+        assertThat(get("me",field(two,"accessToken")).statusCode()).isEqualTo(200);
+        assertThat(refresh(cookie(two,"RH_REFRESH")).statusCode()).isEqualTo(200);
+        assertThat(manage(first,"PATCH",target+"/status",Map.of("status","ACTIVE")).statusCode()).isEqualTo(204);
+        assertThat(employee(tenant,address,password).statusCode()).isEqualTo(200);
+        assertThat(get("me",field(one,"accessToken")).statusCode()).isEqualTo(401);
+        assertThat(manage(first,"PATCH",target+"/status",Map.of("status","REVOKED")).statusCode()).isEqualTo(204);
+        assertThat(manage(first,"PATCH",target+"/status",Map.of("status","ACTIVE")).statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    void invitationRaceAndAdministratorSafety() throws Exception {
+        var login = login();
+        String first = field(login,"accessToken");
+        String own = json.readTree(login.body()).get("user").get("membershipId").asString();
+        String address = UUID.randomUUID()+"@example.org";
+        Callable<Integer> create = () -> invite(first,address).statusCode();
+        assertThat(parallel(create,create)).containsExactlyInAnyOrder(202,409);
+        Callable<Integer> join = () -> accept(links.get(address),password);
+        assertThat(parallel(join,join)).containsExactlyInAnyOrder(200,400);
+        var employee = employee(tenant,address,password);
+        var second = field(employee,"accessToken");
+        String id = json.readTree(employee.body()).get("user").get("membershipId").asString();
+        var grant = Map.of("enabled",true);
+        var remove = Map.of("enabled",false);
+        String target = STAFF+"/"+id+"/admin-role";
+        String self = STAFF+"/"+own+"/admin-role";
+        assertThat(manage(first,"PUT",self,remove).statusCode()).isEqualTo(409);
+        assertThat(manage(first,"PATCH",STAFF+"/"+own+"/status",Map.of("status","SUSPENDED")).statusCode()).isEqualTo(409);
+        assertThat(manage(first,"PUT",target,grant).statusCode()).isEqualTo(204);
+        assertThat(manage(second,"GET",STAFF,null).statusCode()).isEqualTo(200);
+        assertThat(manage(first,"PUT",target,remove).statusCode()).isEqualTo(204);
+        assertThat(manage(second,"GET",STAFF,null).statusCode()).isEqualTo(403);
+        assertThat(manage(first,"PUT",target,grant).statusCode()).isEqualTo(204);
+        assertThat(parallel(() -> manage(first,"PUT",target,remove).statusCode(),
+                () -> manage(second,"PUT",self,remove).statusCode())).containsExactlyInAnyOrder(204,403);
+        assertThat(db.queryForObject("select count(*) from membership_roles where tenant_id=?",Integer.class,tenant)).isOne();
+    }
+
+    @Test
+    void replaceExpireCancelAndRejectIneligibleAccounts() throws Exception {
+        var admin = field(login(),"accessToken");
+        String address = UUID.randomUUID()+"@example.org";
+        String path = STAFF+"/"+field(invite(admin,address),"membershipId");
+        String old = links.get(address);
+        assertThat(manage(admin,"POST",path+"/resend-invitation",null).statusCode()).isEqualTo(429);
+        db.update("update auth_challenges set issued_at=issued_at-interval '2 days',expires_at=now()-interval '1 second' where tenant_id=?",tenant);
+        assertThat(accept(old,password)).isEqualTo(400);
+        assertThat(manage(admin,"POST",path+"/resend-invitation",null).statusCode()).isEqualTo(202);
+        String next = links.get(address);
+        assertThat(accept(next.replaceAll("token=.*","token=invalid"),password)).isEqualTo(400);
+        db.update("update auth_challenges set issued_at=issued_at-interval '2 minutes' where tenant_id=?",tenant);
+        assertThat(manage(admin,"POST",path+"/resend-invitation",null).statusCode()).isEqualTo(202);
+        assertThat(accept(next,password)).isEqualTo(400);
+        assertThat(manage(admin,"POST",path+"/cancel-invitation",null).statusCode()).isEqualTo(204);
+        assertThat(accept(links.get(address),password)).isEqualTo(400);
+        assertThat(invite(admin,address).statusCode()).isEqualTo(409);
+        for (String status : List.of("PENDING","DISABLED")) {
+            String reserved = UUID.randomUUID()+"@example.org";
+            db.update("insert into staff_users(id,email,normalized_email,display_name,status,password_hash) values(?,?,?,'Reserved',?,?)",
+                    UUID.randomUUID(),reserved,reserved,status,hashForFixture());
+            assertThat(invite(admin,reserved).statusCode()).isEqualTo(409);
+        }
+    }
+
+    String hashForFixture() {
+        return db.queryForObject("select password_hash from staff_users where id=?",String.class,staff);
+    }
+
+    @Test
+    void existingVerifiedAccountKeepsCredentials() throws Exception {
+        var admin = field(login(),"accessToken");
+        UUID existing = UUID.randomUUID();
+        String address = existing+"@example.org";
+        String hash = hashForFixture();
+        db.update("insert into staff_users(id,email,normalized_email,display_name,status,password_hash,email_verified_at) values(?,?,?,'Original','ACTIVE',?,now())",
+                existing,address,address,hash);
+        assertThat(invite(admin,address).statusCode()).isEqualTo(202);
+        assertThat(accept(links.get(address),password+"x")).isEqualTo(400);
+        assertThat(accept(links.get(address),password)).isEqualTo(200);
+        assertThat(db.queryForObject("select count(*) from staff_users where id=? and password_hash=? and display_name='Original'",
+                Integer.class,existing,hash)).isOne();
+    }
+
     @Test
     void credentialsAndAccountState() throws Exception {
         assertThat(login(tenant, password + "x").statusCode()).isEqualTo(401);

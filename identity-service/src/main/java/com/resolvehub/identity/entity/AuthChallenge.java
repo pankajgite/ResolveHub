@@ -45,6 +45,13 @@ public class AuthChallenge {
         this.expiresAt = expiresAt;
     }
 
+    public static AuthChallenge invitation(UUID id, TenantMembership member, byte[] digest,
+                                           int limit, Instant now, Instant expiry) {
+        var challenge = new AuthChallenge(id, member, digest, limit, now, expiry);
+        challenge.purpose = ChallengePurpose.STAFF_INVITE;
+        return challenge;
+    }
+
     public boolean open() {
         return consumedAt == null && invalidatedAt == null;
     }

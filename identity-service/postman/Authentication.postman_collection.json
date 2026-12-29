@@ -2,12 +2,12 @@
   "info": {
     "name": "ResolveHub | Staff authentication",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Start the local Identity Service with AUTH_LOCAL_HTTP=true. Enable cookies. Supply a verified account and password in Postman Vault. Run the entire folder in order with the Collection Runner. Access and CSRF values use transient run variables only."
+    "description": "Start Gateway and the local Identity Service with AUTH_LOCAL_HTTP=true. Enable cookies. Supply a verified account and password in Postman Vault. Run the entire folder in order with the Collection Runner. Access and CSRF values use transient run variables only."
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:8081/api/v1/auth/staff"
+      "value": "http://localhost:8080"
     },
     {
       "key": "organizationSlug",
@@ -23,7 +23,7 @@
       "name": "csrf",
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/csrf",
+        "url": "{{baseUrl}}/api/v1/auth/staff/csrf",
         "header": []
       },
       "event": [
@@ -43,7 +43,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "GET",
-            "url": "{{baseUrl}}/csrf",
+            "url": "{{baseUrl}}/api/v1/auth/staff/csrf",
             "header": []
           },
           "status": "OK",
@@ -56,7 +56,7 @@
       "name": "login",
       "request": {
         "method": "POST",
-        "url": "{{baseUrl}}/login",
+        "url": "{{baseUrl}}/api/v1/auth/staff/login",
         "header": [
           {
             "key": "X-XSRF-TOKEN",
@@ -89,7 +89,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "POST",
-            "url": "{{baseUrl}}/login",
+            "url": "{{baseUrl}}/api/v1/auth/staff/login",
             "header": [
               {
                 "key": "X-XSRF-TOKEN",
@@ -115,7 +115,7 @@
       "name": "me",
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/me",
+        "url": "{{baseUrl}}/api/v1/auth/staff/me",
         "header": [
           {
             "key": "Authorization",
@@ -139,7 +139,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "GET",
-            "url": "{{baseUrl}}/me",
+            "url": "{{baseUrl}}/api/v1/auth/staff/me",
             "header": [
               {
                 "key": "Authorization",
@@ -157,7 +157,7 @@
       "name": "refresh",
       "request": {
         "method": "POST",
-        "url": "{{baseUrl}}/refresh",
+        "url": "{{baseUrl}}/api/v1/auth/staff/refresh",
         "header": [
           {
             "key": "X-XSRF-TOKEN",
@@ -182,7 +182,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "POST",
-            "url": "{{baseUrl}}/refresh",
+            "url": "{{baseUrl}}/api/v1/auth/staff/refresh",
             "header": [
               {
                 "key": "X-XSRF-TOKEN",
@@ -200,7 +200,7 @@
       "name": "me after rotation",
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/me",
+        "url": "{{baseUrl}}/api/v1/auth/staff/me",
         "header": [
           {
             "key": "Authorization",
@@ -224,7 +224,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "GET",
-            "url": "{{baseUrl}}/me",
+            "url": "{{baseUrl}}/api/v1/auth/staff/me",
             "header": [
               {
                 "key": "Authorization",
@@ -242,7 +242,7 @@
       "name": "logout",
       "request": {
         "method": "POST",
-        "url": "{{baseUrl}}/logout",
+        "url": "{{baseUrl}}/api/v1/auth/staff/logout",
         "header": [
           {
             "key": "X-XSRF-TOKEN",
@@ -266,7 +266,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "POST",
-            "url": "{{baseUrl}}/logout",
+            "url": "{{baseUrl}}/api/v1/auth/staff/logout",
             "header": [
               {
                 "key": "X-XSRF-TOKEN",
@@ -284,7 +284,7 @@
       "name": "jwks",
       "request": {
         "method": "GET",
-        "url": "{{baseUrl}}/jwks",
+        "url": "{{baseUrl}}/api/v1/auth/staff/jwks",
         "header": []
       },
       "event": [
@@ -303,7 +303,7 @@
           "name": "Success",
           "originalRequest": {
             "method": "GET",
-            "url": "{{baseUrl}}/jwks",
+            "url": "{{baseUrl}}/api/v1/auth/staff/jwks",
             "header": []
           },
           "status": "OK",

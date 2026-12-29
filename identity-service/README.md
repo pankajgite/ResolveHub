@@ -42,7 +42,11 @@ Replacing it immediately invalidates outstanding JWTs.
 | AUTH_LOCAL_HTTP | Defaults to false. Set true only on local HTTP development machines |
 
 Use HTTPS and same-origin routing outside local development. Do not forward these
-variables to Vite. No Gateway changes are required.
+variables to Vite. Route public requests through [API Gateway](../api-gateway/README.md) on port 8080.
+Port 8081 is internal. The Gateway validates STAFF access tokens, strips untrusted
+identity and proxy headers and forwards X-Correlation-ID. Identity retains CSRF,
+cookie issuance, revocation and current grant checks. Its peer IP bucket is shared
+by clients using the same Gateway address. Keep forwarded header processing off.
 
 ## API
 

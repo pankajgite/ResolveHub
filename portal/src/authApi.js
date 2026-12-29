@@ -93,6 +93,17 @@ protectedApi.interceptors.response.use(response => response, async error => {
   return protectedApi.request(config)
 })
 
+export async function organization(method, path = '', data, params) {
+  const res = await protectedApi.request({ baseURL: '/api/v1/organizations/me', method, url: path, data, params })
+  if (res.config.sessionGeneration !== generation) throw new Error('Session changed')
+  return res.data
+}
+
+export async function acceptInvitation(details) {
+  const result = await cookies.post('accept-invitation', details)
+  if (result.data.code !== 'INVITATION_ACCEPTED') throw new Error('Invalid invitation')
+}
+
 export async function currentUser() {
   if (!access) await refresh()
   const { data, config } = await protectedApi.get('me')

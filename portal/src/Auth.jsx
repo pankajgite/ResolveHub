@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Settings, StaffManagement } from './Management'
+import { Link, NavLink, Navigate, Routes, Route, useNavigate } from 'react-router-dom'
 import MessagesSquare from 'lucide-react/icons/messages-square'
 import LogOut from 'lucide-react/icons/log-out'
 import { Field, ErrorMessage, Submit, Loading } from './components'
@@ -12,7 +13,7 @@ export const useAuth = () => useContext(Auth)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [initializing, setInitializing] = useState(location.pathname === '/dashboard')
+  const [initializing, setInitializing] = useState(location.pathname === '/dashboard' || location.pathname.startsWith('/dashboard/'))
   useEffect(() => {
     const unsubscribe = api.observeSession(setUser)
     if (initializing) {
@@ -113,16 +114,29 @@ function Dashboard() {
     try { await logout() }
     catch { setError('Sign out failed. Please try again.'); setBusy(false) }
   }
+  const can = permission => user.permissions.includes(permission)
+  const settings = can('TENANT_READ')
+  const staff = can('STAFF_MANAGE')
+  const admin = user.roles.includes('ORG_ADMIN')
   return <div className="dashboard">
-    <aside><Brand/><span aria-current="page">Dashboard</span></aside>
+    <aside><Brand/><nav aria-label="Workspace">
+      <NavLink end to="/dashboard">Dashboard</NavLink>
+      {settings && <NavLink to="/dashboard/organization">Organization Settings</NavLink>}
+      {staff && <NavLink to="/dashboard/staff">Staff Management</NavLink>}
+    </nav></aside>
     <div>
       <header><strong>{user.organizationName}</strong>
         <button onClick={signOut} disabled={busy}><LogOut size={18}/>{busy ? 'Signing out…' : 'Sign out'}</button>
       </header>
       <main>
+        <ErrorMessage message={error}/>
+        <Routes>
+          {settings && <Route path="organization" element={<Settings editable={admin && can('TENANT_MANAGE')} onUpdate={name => setUser(u => u && ({...u,organizationName:name}))}/>}/>}
+          {staff && <Route path="staff" element={<StaffManagement user={user} admin={admin}/>}/>}
+          <Route path="*" element={<Navigate to="/dashboard" replace/>}/>
+          <Route index element={<>
         <p className="eyebrow">Workspace overview</p>
         <h1>Welcome, {user.displayName}</h1>
-        <ErrorMessage message={error}/>
         <section>
           <h2>Your account</h2>
           <dl>
@@ -132,6 +146,8 @@ function Dashboard() {
             <dt>Assigned roles</dt><dd>{user.roles.length ? user.roles.map(role => <span key={role}>{role}</span>) : 'No roles assigned'}</dd>
           </dl>
         </section>
+          </>}/>
+        </Routes>
       </main>
     </div>
   </div>

@@ -22,6 +22,17 @@ public class IdentityAuditLog {
     private String outcome;
     private Instant occurredAt;
 
+    public IdentityAuditLog(UUID tenant, UUID staff, String action, String type, UUID target, Instant now) {
+        tenantId = tenant;
+        actorType = "STAFF";
+        actorId = staff;
+        this.action = action;
+        resourceType = type;
+        resourceId = target;
+        occurredAt = now;
+        outcome = "SUCCESS";
+    }
+
     public IdentityAuditLog(AuthSession session, String action, String outcome, Instant now) {
         actorType = session == null ? "ANONYMOUS" : "STAFF";
         if (session != null) {

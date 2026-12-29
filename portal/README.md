@@ -5,8 +5,11 @@ Run from portal/ using Node 20.19+ or 22.12+ and npm.
     npm ci
     npm run dev
 
-Open http://localhost:5173/register. Start the Identity Service separately
-on localhost:8081 to use real registration. Vite forwards /api there in development.
+Start Identity on 8081, then [API Gateway](../api-gateway/README.md) on 8080.
+Open http://localhost:5173/register or /login. The Vite development proxy
+sends relative /api requests to http://localhost:8080. Keep cookies on the
+same hostname. In production route /api to Gateway behind the site TLS ingress.
+Keep Identity private. The Gateway forwards CSRF and refresh cookies unchanged.
 Keep SMTP, HMAC and database variables exclusively in the backend environment.
 The frontend has no required environment variables.
 

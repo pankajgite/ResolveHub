@@ -30,6 +30,16 @@ public class RegistrationErrors {
         return failure();
     }
 
+    @ExceptionHandler(ManagementError.class)
+    ResponseEntity<RegistrationResponse> management(ManagementError ex) {
+        return error(ex.status(), ex.getMessage());
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<RegistrationResponse> malformedParameter() {
+        return invalid();
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<RegistrationResponse> failure() {
         return error(500, "REGISTRATION_FAILED");

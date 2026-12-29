@@ -28,7 +28,7 @@ import java.time.Clock;
 
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties(RegistrationSettings.class)
+@EnableConfigurationProperties({RegistrationSettings.class, InvitationSettings.class})
 public class RegistrationConfig {
     @Bean
     Clock clock() { return Clock.systemUTC(); }
@@ -57,13 +57,23 @@ public class RegistrationConfig {
         csrf.setCookieCustomizer(c -> c.httpOnly(true).secure(!localHttp).sameSite("Lax").path("/api/v1/auth/staff"));
         AuthenticationEntryPoint unauthorized = (req, res, ex) -> error(res, 401, "UNAUTHORIZED");
         AccessDeniedHandler forbidden = (req, res, ex) -> error(res, 403, "FORBIDDEN");
+        var accept = paths.matcher(HttpMethod.POST, "/accept-invitation");
+        var org = PathPatternRequestMatcher.withDefaults().basePath("/api/v1/organizations");
+        var management = new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                org.matcher(HttpMethod.GET,"/me"), org.matcher(HttpMethod.PATCH,"/me"),
+                org.matcher(HttpMethod.GET,"/me/staff"), org.matcher(HttpMethod.GET,"/me/staff/{id}"),
+                org.matcher(HttpMethod.POST,"/me/staff/invitations"),
+                org.matcher(HttpMethod.POST,"/me/staff/{id}/resend-invitation"),
+                org.matcher(HttpMethod.POST,"/me/staff/{id}/cancel-invitation"),
+                org.matcher(HttpMethod.PATCH,"/me/staff/{id}/status"),
+                org.matcher(HttpMethod.PUT,"/me/staff/{id}/admin-role"));
         return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(c -> c.csrfTokenRepository(csrf).ignoringRequestMatchers(register, verify, resend))
-                .authorizeHttpRequests(a -> a.requestMatchers(register, verify, resend,
+                .csrf(c -> c.csrfTokenRepository(csrf).ignoringRequestMatchers(register, verify, resend, accept, management))
+                .authorizeHttpRequests(a -> a.requestMatchers(register, verify, resend, accept,
                         paths.matcher(HttpMethod.GET, "/csrf"), paths.matcher(HttpMethod.GET, "/jwks"),
                         paths.matcher(HttpMethod.POST, "/login"), paths.matcher(HttpMethod.POST, "/refresh"),
                         paths.matcher(HttpMethod.POST, "/logout")).permitAll()
-                        .requestMatchers(paths.matcher(HttpMethod.GET, "/me")).authenticated()
+                        .requestMatchers(management, paths.matcher(HttpMethod.GET, "/me")).authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden)
                         .jwt(j -> j.jwtAuthenticationConverter(jwt -> {

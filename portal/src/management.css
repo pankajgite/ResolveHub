@@ -1,0 +1,40 @@
+.dashboard aside nav { display:grid; gap:6px }
+.dashboard nav a { color:#d8ecec; padding:13px 12px; border-radius:9px; font-size:14px; text-decoration:none }
+.dashboard nav a:hover,.dashboard nav a.active { color:#85f1dc; background:#ffffff17 }
+.dashboard .directory section { max-width:none; padding:24px }
+.directory .bar,.filters,.pager,.actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
+.directory .bar,.pager { justify-content:space-between }
+.directory .primary { width:auto; margin:0; padding:0 18px; height:44px }
+.directory form .primary { margin-top:22px }
+.directory .filters { margin-bottom:20px }
+.filters input { flex:1; min-width:180px }
+.filters select { height:46px; border:1px solid #cbd7db; background:white; border-radius:9px; font:inherit; font-size:13px; color:inherit; padding:0 10px }
+.directory table { width:100%; border-collapse:collapse; font-size:13px; text-align:left }
+.directory th { background:#f1f6f6; color:var(--muted); font-weight:600 }
+.directory td,.directory th { padding:16px 10px; border-bottom:1px solid var(--line) }
+.directory td:first-child { max-width:230px }
+.actions { gap:10px; max-width:156px }
+.actions button:last-child { color:#a13242 }
+.pager { margin-top:22px; font-size:13px }
+.pager button:disabled { color:var(--muted) }
+.notice { margin-top:18px; padding:14px; font-size:14px; border-radius:10px; background:#def5ee; color:#07594e }
+.dashboard main > .loading { margin-top:25px }
+.dashboard input[readonly] { background:#f4f8f8 }
+@media(max-width:900px) {
+ .dashboard aside { align-items:start; flex-direction:column }
+ .dashboard aside nav { display:flex; flex-wrap:wrap; gap:4px }
+ .dashboard nav a { padding:8px; font-size:13px }
+}
+@media(max-width:1100px) {
+ .directory table,.directory tbody,.directory tr,.directory td { display:block }
+ .directory thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+ .directory tr { padding:14px 0; border-block-start:1px solid var(--line) }
+ .directory td { border:none; padding:6px 0 }
+ .directory td[data-label]::before { content:attr(data-label); display:inline-block; color:var(--muted); width:74px }
+ .actions { max-width:none; gap:14px }
+ .actions button { min-height:36px }
+ .dashboard .directory section { padding:18px }
+ .filters select { flex:1 }
+ .filters input { flex-basis:100% }
+ .pager { gap:8px; font-size:12px }
+}
