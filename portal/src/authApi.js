@@ -83,6 +83,10 @@ protectedApi.interceptors.request.use(config => {
 protectedApi.interceptors.response.use(response => response, async error => {
   const config = error.config
   if (error.response?.status !== 401 || !config || config.sessionGeneration !== generation) throw error
+  if (config.method !== 'get' && config.url?.startsWith('applications')) {
+    await refresh()
+    throw error // Never replay an application write or a one-time credential response.
+  }
   if (config.retried) {
     clear()
     throw error
@@ -93,8 +97,20 @@ protectedApi.interceptors.response.use(response => response, async error => {
   return protectedApi.request(config)
 })
 
+export async function helpdesk(method, path, data, params) {
+  const res = await protectedApi.request({baseURL:'/api/v1/helpdesk',method,url:path,data,params})
+  if (res.config.sessionGeneration !== generation) throw new Error('Session changed')
+  return res.data
+}
+
 export async function organization(method, path = '', data, params) {
   const res = await protectedApi.request({ baseURL: '/api/v1/organizations/me', method, url: path, data, params })
+    .catch(error => {
+      if (error.response?.status === 403 && error.config?.sessionGeneration === generation) {
+        window.dispatchEvent(new Event('resolvehub:forbidden'))
+      }
+      throw error
+    })
   if (res.config.sessionGeneration !== generation) throw new Error('Session changed')
   return res.data
 }

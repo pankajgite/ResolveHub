@@ -1,140 +1,232 @@
-ResolveHub | Milestone 1, Phase 5 | API Gateway integration
-Completed and verified
+ResolveHub | Milestone 2 | Phase 10A | Helpdesk foundation and ticket creation
+30 December 2026
 
-Scope
------
-React and Vite on localhost:5173 now send relative /api requests to the
-WebFlux API Gateway on localhost:8080. The Gateway forwards only nine staff
-operations to Identity on localhost:8081. The existing Identity security,
-registration, sessions, RBAC, React UI, Axios and AuthProvider are unchanged.
-No Flyway edits, data resets, private keys, IDE settings or Phase 6 work.
+Implementation
+- Added an independent Spring MVC service on port 8082 with Java 21, JPA,
+  PostgreSQL and Flyway. V1 owns six Helpdesk tables. Identity V12 seeds
+  ticket grants. Applied migrations V1-V11 were left unchanged.
+- Gateway restricts the exact route and method and filters internal headers.
+  Helpdesk checks JWTs via JWKS and obtains a live, scoped decision from
+  Identity over a private credential-protected REST endpoint. No cross-database
+  joins or foreign keys. Restricted reads check the customer UUID too.
+- Added category management, verified-customer submissions, scoped searches,
+  ticket detail, initial history, transactional outbox and idempotent replay.
+  No assignment or lifecycle mutations. The administration portal and the
+  development customer demo show actual server state.
+- Selected POST /api/v1/helpdesk/customer/categories to retain Origin.
+  Replays use HTTP 201 with the same ticket. Application-level counter locks
+  favor correctness over maximum write throughput. Tickets retain their
+  category UUID and display the current name. Authorization and persistence
+  use independent transactions. See the guide below for limitations.
 
-Reviewed SRS, HLD, Identity DB design, README, Maven modules, Gateway scaffold,
-Identity controllers, token issuance and security chain, login limiter, portal
-clients, Vite proxy and tests. Kept Java 21, Spring Boot 4.2.1 and Spring
-Cloud 2026.0.1. Added the managed spring-boot-starter-security-oauth2-resource-server
-and test-scoped spring-boot-starter-security-oauth2-resource-server-test to
-api-gateway. No servlet stack, database or signing keys added to Gateway.
+Verification
+- Offline Maven verify ran in module groups on JDK 21. Identity passed 55
+  tests, Gateway passed 12 and Helpdesk passed 4. Total 71 with no skips,
+  failures or errors. Identity and Helpdesk used separate disposable
+  PostgreSQL 18 databases. Helpdesk was verified again after changing the
+  internal HTTP transport. Unit/integration checks include concurrent
+  duplicates and distinct references, rollback on rejected outbox insert,
+  scope isolation, revoked access, unavailable Identity and header filtering.
+- npm run build succeeded. Playwright passed 24/24 using mocked APIs
+  after fixing the missing staffId in the administrator fixture.
+- Live test passed 56 Gateway HTTP checks plus a direct denial check with
+  an invalid internal credential. Packaged Gateway, Helpdesk and Identity
+  ran on loopback with controlled SMTP and separate smoke databases. The
+  first run rejected the approved customer Origin. After switching to the
+  JDK HTTP client, a wrong Origin returned 401 and the approved one 200.
+  Verified both customer modes, guest denial, replay, ownership, category
+  deactivation, logout and live administrator grant/removal with the same JWT.
+  Database inspection confirmed 2 OPEN PORTAL_MANUAL tickets, 2 distinct
+  references, 2 history rows, 2 idempotency results and 2 pending unpublished
+  ticket.created events. No external email delivery or live browser-to-service
+  integration was tested.
+- The Postman collection was parsed and contains 11 requests. The live
+  harness uses Python HTTP requests independently of Postman.
+- Development data was not used. The temporary cluster was stopped.
+  The disposable cluster files and local test logs remain in the OS temp
+  directory. No production deployment or broker publication was attempted.
 
-Files created
--------------
-api-gateway/src/main/java/com/resolvehub/gateway/StaffRoutes.java
-api-gateway/src/main/java/com/resolvehub/gateway/GatewaySecurity.java
-api-gateway/src/main/java/com/resolvehub/gateway/GatewayBoundary.java
-api-gateway/src/test/java/com/resolvehub/gateway/GatewayTests.java
-api-gateway/README.md
-api-gateway/ResolveHub-Gateway.postman_environment.json
+Phase 10A file inventory
+- Root: pom.xml, README.md, done.txt
+- doc: phase10a.md, database/Helpdesk.md, phase6_smoke.py (shared launcher),
+  phase10a_smoke.py
+- helpdesk-service (new): pom.xml, .gitignore, .env.example, README.md,
+  postman/Helpdesk.postman_collection.json,
+  src/main/resources/application.properties, db/migration/V1__tickets.sql
+  under src/main/resources, src/main/java/com/resolvehub/helpdesk/
+  HelpdeskApplication.java, Access.java, Category.java, DeskController.java,
+  DeskService.java and src/test/java/com/resolvehub/helpdesk/DeskTests.java
+- identity-service: README.md, .env.example,
+  src/main/resources/db/migration/V12__ticket_permissions.sql,
+  src/main/java/com/resolvehub/identity/config/HelpdeskSecurity.java,
+  src/main/java/com/resolvehub/identity/controller/HelpdeskAuthorization.java,
+  src/test/java/com/resolvehub/identity/RbacRepositoryTests.java
+- api-gateway: README.md, src/main/resources/application.properties,
+  src/main/java/com/resolvehub/gateway/GatewayBoundary.java,
+  GatewaySecurity.java, StaffRoutes.java and
+  src/test/java/com/resolvehub/gateway/GatewayTests.java
+- portal: README.md, src/Auth.jsx, src/authApi.js, src/CustomerDemo.jsx,
+  src/Desk.jsx, src/desk.css, tests/desk.spec.js, tests/customer.spec.js
 
-Files modified
---------------
-README.md
-api-gateway/pom.xml
-api-gateway/src/main/resources/application.properties
-identity-service/README.md
-identity-service/postman/Authentication.postman_collection.json
-identity-service/postman/Registration.postman_collection.json
-portal/vite.config.js
-portal/README.md
-done.txt
+Operations and API guide
 
-Routing and security
---------------------
-Prefix /api/v1/auth/staff
-POST /register, /verify-email, /resend-verification
-GET  /csrf, /jwks
-POST /login, /refresh, /logout (Identity validates CSRF)
-GET  /me (bearer JWT required)
-GET  /actuator/health is local to Gateway. Other paths and methods return 404.
+# Milestone 2 · Phase 10A
 
-Gateway checks RS256 against the configured Identity JWKS, issuer, audience,
-expiry, issued-at, STAFF type, UUID subject/session/token/tenant/membership
-claims and role/permission array shape. It fails closed if it cannot verify.
-It forwards the original bearer. Identity remains responsible for session
-revocation, active account, tenant, membership and current permission checks.
-No platform grants or client-supplied identity headers authorize access.
+## Local startup
 
-A request header allowlist drops spoofed identity and forwarding headers.
-Forwarded and X-Forwarded-* generation and automatic proxy trust are off.
-Cookies, multiple Set-Cookie headers, bearer and X-XSRF-TOKEN pass through.
-Only allowlisted routes delegate CSRF to Identity. No new CSRF flow, CORS
-wildcards or automatic POST retries. Identity business errors are preserved.
-Errors include 401 unauthorized, 403 forbidden, 404 unknown, 502 unavailable
-and 504 timeout. The Gateway returns controlled JSON without stack traces.
+1. Use Java 21 and Maven 3.9. Follow the [Identity setup](../identity-service/README.md)
+   for PostgreSQL, RSA keys, HMAC keys and SMTP. Keep Identity on its own database.
+   Create a separate database with a dedicated login, for example
+   `createdb -O resolvehub_helpdesk resolvehub_helpdesk` after creating that role.
+   Grant neither service access to the other's tables.
+2. Copy helpdesk-service/.env.example to helpdesk-service/.env. Set
+   HELPDESK_DB_URL, HELPDESK_DB_USERNAME and HELPDESK_DB_PASSWORD.
+   Use `openssl rand -hex 32` once in a secure shell. Set the same resulting
+   HELPDESK_INTERNAL_TOKEN in Identity and Helpdesk only. Do not reuse any
+   signing key or integration credential. Keep .env files out of source control.
+   Avoid generic SPRING_DATASOURCE_* overrides. They supersede module configuration.
+3. Run `mvn spring-boot:run` in each module directory in order. Identity uses
+   8081, Helpdesk 8082 and Gateway 8080. The last two accept IDENTITY_URI
+   (http://localhost:8081) and IDENTITY_JWKS_URI (Identity's /api/v1/auth/staff/jwks).
+   Set matching AUTH_ISSUER, AUTH_AUDIENCE and CUSTOMER_AUDIENCE if overriding defaults.
+   Gateway accepts HELPDESK_URI (http://localhost:8082). Health is /actuator/health.
+4. In portal run `npm ci` and `npm run dev`. Sign in as ORG_ADMIN and create
+   an active application. Open Categories and create a login-issues category.
+   For local customer testing set INTEGRATION_LOCAL_HTTP=true in Identity,
+   allow http://localhost:5173 and enable the widget. On /customer-demo enter
+   the public key, verify an email, select a category and confirm submission.
+   Open the ticket, then check Tickets in the administrator workspace.
+   For APP_VERIFIED use the [trusted backend exchange](phase9.md).
 
-X-Correlation-ID is validated against [A-Za-z0-9][A-Za-z0-9._-]{0,63}.
-Missing, duplicate or invalid IDs are replaced with a UUID. Gateway forwards
-and echoes the ID and logs it with method, known path or unmatched, status
-and duration. No body, query string, cookie or bearer values are logged.
+## Authorization
 
-Configuration and startup
--------------------------
-1. Start PostgreSQL and IdentityServiceApplication on 8081. Retain existing
-   RSA, DB, SMTP and HMAC settings. Use AUTH_LOCAL_HTTP=true only locally.
-2. Start ApiGatewayApplication or mvn -f api-gateway/pom.xml spring-boot:run.
-   No extra environment values are needed for the Gateway's local defaults.
-   SERVER_PORT=8080
-   IDENTITY_URI=http://localhost:8081
-   IDENTITY_JWKS_URI defaults to IDENTITY_URI plus /api/v1/auth/staff/jwks
-   AUTH_ISSUER=resolvehub-identity
-   AUTH_AUDIENCE=resolvehub-portal
-   GATEWAY_CONNECT_TIMEOUT_MS=3000
-   GATEWAY_RESPONSE_TIMEOUT=25s
-3. From portal/ use npm ci for initial installation, then npm run dev.
-4. Check http://localhost:8080/actuator/health and open the registration
-   or login page on localhost:5173. Use one browser hostname consistently.
-5. Register a new organization using a controlled inbox. Request a replacement
-   after cooldown, verify the new code and sign in. Reload the dashboard.
-   Check refresh, /me and the correlation response header. Sign out. The old
-   bearer must receive 401. Missing CSRF on a login POST must receive 403.
-6. Import the two Identity Postman collections with the Gateway environment.
-   Both now use baseUrl=http://localhost:8080. Enable cookies. Use GET /csrf
-   and the masked header for login, refresh and logout. Keep secrets in Vault.
-7. Stop Identity and request GET /api/v1/auth/staff/csrf through Gateway.
-   Expect 502. Gateway health is local and does not imply upstream readiness.
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant Helpdesk
+    participant Identity
+    participant DB as Helpdesk PostgreSQL
+    Client->>Gateway: Bearer, Origin when applicable, request
+    Gateway->>Helpdesk: Exact route with filtered headers
+    Helpdesk->>Helpdesk: Verify RS256 using Identity JWKS, issuer, profile, expiry
+    Helpdesk->>Identity: POST /internal/v1/helpdesk/authorize
+    Identity->>Identity: Validate service token, bearer, live scope and permission
+    Identity-->>Helpdesk: Decision and scoped principal
+    Helpdesk->>DB: Scoped read or atomic write
+    DB-->>Helpdesk: Result
+    Helpdesk-->>Gateway: Safe response
+    Gateway-->>Client: Response and correlation ID
+```
 
-Actual verification
--------------------
-Maven verify ran separately for both reactor modules using Maven 3.9.16,
-Java 21 and an isolated PostgreSQL 18 instance for Identity.
-  Identity Service   40 passed, 0 failures, 0 errors, 0 skipped
-  API Gateway         7 passed, 0 failures, 0 errors, 0 skipped
-  Total              47 passed
-Gateway tests used a local HTTP stub with test-only RSA keys. Covered exact
-routing, missing and invalid JWTs, signature, algorithm, issuer, audience,
-expiration, required claims, untrusted headers, original bearer, cookies,
-multiple Set-Cookie values, CSRF, tracing, forbidden responses, timeout
-without retry, unknown routes and connection failure.
+Internal requests include X-Helpdesk-Token, original bearer, actual customer
+Origin, and JSON fields applicationId and operation. A positive decision
+returns allowed, tenantId, applicationId, sessionType and principalId
+(staff membership or customer identity). Helpdesk checks the decision against
+the JWT and never uses JWT privileges alone. The Gateway strips internal
+headers and excludes this endpoint. Credentials are mandatory for authorization.
+Identity remains usable for other features when the service token is absent.
 
-Portal npm test ran the Vite production build and all seven existing Chrome
-Playwright scenarios. All passed. These seven tests mock API responses.
+| Operation | Current authority |
+|---|---|
+| TICKET_CATEGORY_READ / TICKET_CATEGORY_MANAGE | ORG_ADMIN plus corresponding current tenant permission |
+| TICKET_READ | ORG_ADMIN and current TICKET_READ |
+| CUSTOMER_CATEGORIES | Verified CUSTOMER with TICKET_CATEGORY_READ, active categories only |
+| TICKET_CREATE_OWN / TICKET_READ_OWN | Verified CUSTOMER with corresponding session permission and owner scope |
 
-Separate live smoke test used built React via Vite preview on port 5197,
-packaged Gateway 18080, packaged Identity 18081 and disposable PostgreSQL
-55486. Alternate loopback ports avoided development service conflicts.
-No API mocks. Temporary RSA files were supplied to Identity only.
-A local SMTP capture server received both emails via Spring Mail with test-only
-loopback transport settings. No external mailbox, SMTP provider, TLS or SMTP
-authentication was tested. No production mail settings were changed.
+Identity V12 seeds these permissions. CUSTOMER derives exclusively from
+EMAIL_VERIFIED or APP_VERIFIED. No ticket rights are added to GUEST, TEAM_LEAD
+or SUPPORT_AGENT. The portal application selector also needs APPLICATION_MANAGE.
 
-Observed registration 202, resend 202, newest code verification 200, login
-without CSRF 403, login with CSRF 200, ORG_ADMIN dashboard, reload with
-refresh 200, changed HttpOnly refresh cookie and /me 200. Invalid logout CSRF
-returned 403. Valid logout returned 204 and removed the cookie. Both Identity
-directly and the Gateway rejected the revoked JWT with 401. After Identity
-stopped, Gateway returned controlled 502 for /csrf. Correlation logs observed.
-The Postman JSON files were parsed and URLs checked, not executed in Postman.
-Temporary services stopped. Temporary PostgreSQL directories remain under
-the OS temporary directory. No changes to the owner's development database.
+Connection and read timeouts are 1.5 s and 4 s. Missing or inconsistent decisions
+deny access. Identity and Helpdesk have separate transactions. A grant or session
+can change between authorization and commit, especially while waiting for locks.
+No authorization decision is cached. Protect both services from direct ingress,
+use internal TLS, rotate the shared credential in coordination and redact
+credentials, bodies and customer text in infrastructure logs.
 
-Remaining limitations and production security
---------------------------------------------
-Production release blocker: distributed login throttling remains deferred.
-Identity LoginLimiter uses fixed per-minute per-JVM limits of 10 attempts
-per normalized email and 60 per direct peer IP. Users sharing a Gateway IP
-share that IP bucket. No incoming forwarding address is trusted. Configure
-trusted ingress and proxy boundaries and shared throttling before release.
-Use HTTPS and approved public entry points only. Keep internal service ports,
-PostgreSQL and management endpoints private. Use trusted internal HTTPS URLs
-for Identity and JWKS. Never provide private signing material to Gateway.
-See api-gateway/README.md for the route table, sequence and deployment guide.
-Phase 5 ends here. No Phase 6 work started.
+## Gateway API
+
+All paths below start with /api/v1/helpdesk. Staff requests use a STAFF
+bearer. Replace A with /applications/{applicationId}. Customer POST requests
+require a verified bearer and the original approved Origin. Never supply
+tenant, owner, source or initial status as creation fields.
+
+| Method and path | Request and result |
+|---|---|
+| POST A/categories | name (1–120), slug (lowercase letters, digits and single hyphens, max 80), optional description up to 1000. Returns 201 ACTIVE category |
+| GET A/categories | page, size, search by name or slug, status ACTIVE or INACTIVE |
+| GET A/categories/{id} | Category details |
+| PATCH A/categories/{id} | name and optional description, omitted description clears it. Slug immutable |
+| PATCH A/categories/{id}/status | status ACTIVE or INACTIVE |
+| POST /customer/categories | JSON category filters, always restricted to active categories |
+| POST /customer/tickets | Idempotency-Key header and ticket JSON below. Returns 201 detail including for replay |
+| GET A/tickets | Query filters for the application |
+| GET A/tickets/{id} | Scoped ticket detail |
+| POST /customer/tickets/search | JSON filters for own tickets |
+| POST /customer/tickets/{id}/view | Empty object, own ticket detail |
+
+```json
+{"title":"Cannot sign in","description":"The login page returns an error.","categoryId":"00000000-0000-4000-8000-000000000001","priority":"MEDIUM"}
+```
+
+Title and description are plain text, required, up to 200 and 8000 characters.
+Priority accepts LOW, MEDIUM (default), HIGH or CRITICAL. All tickets start
+OPEN, PORTAL_MANUAL and unassigned. Reserved states are ASSIGNED, IN_PROGRESS,
+WAITING_FOR_CUSTOMER, RESOLVED, REOPENED and CLOSED. No transition API exists.
+Pages return items and total. Page is zero-based (default 0, max 1000000),
+size 1–100 (default 20). Ticket filters are search (literal reference/title),
+status and priority. Category order is name then UUID. Ticket order is newest
+first then UUID. Details add description and history with previousStatus,
+newStatus and occurredAt. Ownership failures use 404. Expect 400 for invalid
+input, 401 for invalid authentication, 403 for missing rights, 409 for conflicts
+and 503 for unavailable authorization. Gateway transport failures can yield
+502 or 504.
+
+Use the [Postman collection](../helpdesk-service/postman/Helpdesk.postman_collection.json)
+with local variables staffToken, customerToken, origin, applicationId, categoryId,
+ticketId and submissionKey. Copy IDs from each response. Keep bearer values private.
+
+## Persistence and retry
+
+See [Helpdesk V1 and ER diagram](database/Helpdesk.md). The UUID is authoritative.
+References start at RH-000001 independently per tenant and application.
+Use a fresh random Idempotency-Key per logical submission (1–128 letters,
+digits, dot, colon, underscore or hyphen). After an uncertain response, reuse
+it only for the same payload and customer. SHA-256 covers length-prefixed UTF-8
+title and description with outer whitespace stripped, canonical category UUID
+and defaulted priority. Scope also includes tenant, application, customer and
+CREATE. Different content under a used key returns 409. A matching replay
+returns the same ticket even if the category was deactivated. There is no
+automatic write retry. Browser retry state lasts only while the demo is mounted.
+
+A successful transaction includes the OPEN history entry and one pending
+ticket.created event. Its envelope includes stable UUID id, tenant_id,
+application_id, aggregate_type TICKET, aggregate_id, event_type, schema_version 1
+and created_at. Payload fields are tenantId, applicationId, ticketId,
+customerId, categoryId, priority, createdAt, reference, status and source.
+No title, description or tokens are copied. Both services now have independent
+durable outboxes. Publication, deduplication by consumers and retention remain
+future work. There is no assignment, SLA, conversation, AI or widget implementation.
+
+## Repeatable verification
+
+Use a disposable PostgreSQL cluster on a separate loopback port, never 5432.
+Create empty databases phase10_identity, phase10_desk, phase10_smoke and
+phase10_helpdesk_smoke. Use an isolated test login with access only to these
+databases. In a clean test shell set DB_URL to the JDBC URL for phase10_identity,
+DB_USERNAME and DB_PASSWORD to the test login, HELPDESK_DB_URL to the URL for
+phase10_desk and HELPDESK_DB_USERNAME and HELPDESK_DB_PASSWORD to test values.
+Set SPRING_CONFIG_IMPORT=optional:classpath:/smoke-only.properties to bypass
+local environment files. Set SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD
+to the disposable login for the live harness. Use 127.0.0.1 in JDBC URLs.
+Run `mvn verify` from the root. The Helpdesk tests override datasource settings
+and reject any URL outside the isolated phase10_desk pattern.
+
+Set PHASE10_DISPOSABLE_URL=jdbc:postgresql://127.0.0.1:55901/phase10_smoke
+(adjust the temporary port). Run `python -B doc/phase10a_smoke.py` from
+the root with Java, Python and OpenSSL on PATH. It derives phase10_helpdesk_smoke,
+starts packaged services on loopback 18080–18082, creates ephemeral keys,
+captures SMTP locally and stops its processes. Do not disable Python assertions.
+In portal run `npm run build` then `npx playwright test` with Chromium installed.
+Browser fixtures mock HTTP separately from the live test.

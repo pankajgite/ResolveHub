@@ -1,0 +1,204 @@
+{
+  "info": {
+    "name": "ResolveHub Phase 7 · Applications",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "applicationId",
+      "value": ""
+    },
+    {
+      "key": "keyId",
+      "value": ""
+    },
+    {
+      "key": "originId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "List applications",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications?page=0&size=10&sort=name&search=hr"
+      }
+    },
+    {
+      "name": "Create application (one-time secret)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"HR Portal\",\n  \"slug\": \"hr-portal\",\n  \"description\": \"Employee HR management system\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Application details",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}"
+      }
+    },
+    {
+      "name": "Update details",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"People Portal\",\n  \"description\": \"Employee services\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Set status",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"INACTIVE\"\n}"
+        }
+      }
+    },
+    {
+      "name": "List keys",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/keys"
+      }
+    },
+    {
+      "name": "Issue key",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/keys",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"kind\": \"SECRET_API\",\n  \"label\": \"Server\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Rotate key",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/keys/{{keyId}}/rotate",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"label\": \"Replacement\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Revoke key",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/keys/{{keyId}}/revoke"
+      }
+    },
+    {
+      "name": "List origins",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/origins"
+      }
+    },
+    {
+      "name": "Add origin",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/origins",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"https://hr.example.org\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Remove origin",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/origins/{{originId}}"
+      }
+    },
+    {
+      "name": "Widget settings",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/widget-config"
+      }
+    },
+    {
+      "name": "Update widget",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/widget-config",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"displayName\": \"TechCorp Support\",\n  \"welcomeMessage\": \"How can we help you?\",\n  \"theme\": {\n    \"primaryColor\": \"#2563EB\",\n    \"position\": \"BOTTOM_RIGHT\"\n  },\n  \"enabled\": true\n}"
+        }
+      }
+    }
+  ]
+}

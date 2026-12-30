@@ -106,6 +106,7 @@ public class StaffSessions {
             return Optional.empty();
         }
         return sessions.findById(id)
+                .filter(s -> "STAFF".equals(s.getSessionType()))
                 .filter(s -> s.active(clock.instant()) && s.getStaffUserId().toString().equals(jwt.getSubject())
                         && s.getTenantId().toString().equals(jwt.getClaims().get("tenant_id"))
                         && s.getMembershipId().toString().equals(jwt.getClaims().get("membership_id")))

@@ -27,10 +27,14 @@ public class OrganizationService {
     private final Clock clock;
 
     // NO KEY UPDATE serializes management without blocking login's session FK checks.
+    void lockTenant(UUID tenant) {
+        em.createNativeQuery("select id from tenants where id=?1 for no key update")
+                .setParameter(1,tenant).getSingleResult();
+    }
+
     Tenant authorize(StaffContext actor, String permission, boolean write, boolean admin) {
         UUID tenant = actor.organizationId();
-        if (write) em.createNativeQuery("select id from tenants where id=?1 for no key update")
-                .setParameter(1,tenant).getSingleResult();
+        if (write) lockTenant(tenant);
         var org = em.find(Tenant.class,tenant);
         if (org.getStatus() != TenantStatus.ACTIVE || !actor.permissions().contains(permission)
                 || !directory.authorized(tenant, actor.membershipId(), actor.staffId(), permission, admin))
@@ -95,6 +99,10 @@ public class OrganizationService {
             if (!eligible(member.getStaffUser())) throw ManagementError.conflict();
         } else {
             protectAdmins(actor,id);
+            if (member.isAvailable()) {
+                member.setAvailable(false);
+                audit(tenant,actor.staffId(),"STAFF_UNAVAILABLE",id);
+            }
             directory.revokeSessions(tenant,id,clock.instant());
         }
         member.setStatus(next);

@@ -29,6 +29,7 @@
     <modules>
         <module>identity-service</module>
         <module>api-gateway</module>
+        <module>helpdesk-service</module>
     </modules>
 
     <dependencyManagement>

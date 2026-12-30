@@ -36,8 +36,9 @@ class RbacRepositoryTests {
         String[] expected = switch (scope) {
             case PLATFORM -> new String[]{"PLATFORM_TENANT_READ", "PLATFORM_TENANT_MANAGE"};
             case TENANT -> new String[]{"TENANT_READ", "TENANT_MANAGE", "STAFF_MANAGE",
-                    "APPLICATION_MANAGE", "API_KEY_ROTATE", "TEAM_MANAGE"};
-            default -> new String[0];
+                    "APPLICATION_MANAGE", "API_KEY_ROTATE", "TEAM_MANAGE","TICKET_CATEGORY_READ","TICKET_CATEGORY_MANAGE","TICKET_READ"};
+            case TEAM -> code.equals("TEAM_LEAD") ? new String[]{"TEAM_READ","TEAM_ROSTER_READ"} : new String[]{"TEAM_READ"};
+            default -> code.equals("CUSTOMER") ? new String[]{"TICKET_CREATE_OWN","TICKET_READ_OWN","TICKET_CATEGORY_READ"} : new String[0];
         };
         assertThat(mappings.findPermissionsByRoleId(role.getId()))
                 .extracting(Permission::getCode).containsExactlyInAnyOrder(expected);

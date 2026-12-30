@@ -1,0 +1,9 @@
+.desk fieldset { min-width:0; padding:0; border:none; margin:0 }
+.desk label { display:grid; gap:7px; font-size:14px; margin:14px 0; font-weight:600 }
+.desk input,.desk select,.desk textarea { font:inherit; color:inherit; background:white; padding:10px; border:1px solid #cbd7db; border-radius:9px; min-width:0; max-width:100% }
+.desk textarea { min-height:96px; resize:vertical }
+.desk article,.desk form { margin:18px 0; background:#f1f6f6; padding:18px; border-radius:12px; overflow-wrap:anywhere }
+.desk-scroll { overflow:auto; max-width:100% }
+.desk td { overflow-wrap:anywhere; min-width:100px }
+.desk [role=alert] { color:#a02626 }
+@media(max-width:680px){.dashboard .desk section {padding:12px}.desk .filters>* {width:100%}.desk-scroll{max-width:calc(100vw - 105px)}}

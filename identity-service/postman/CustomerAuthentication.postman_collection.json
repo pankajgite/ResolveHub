@@ -1,0 +1,229 @@
+{
+  "info": {
+    "name": "ResolveHub Phase 9 · Customer authentication",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Use individual requests and unsynced values. Keep exchange credentials in a private server-side context. Do not save populated requests or responses."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "origin",
+      "value": "https://demo.example.org"
+    }
+  ],
+  "item": [
+    {
+      "name": "Start guest",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/guest",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"publicKey\": \"{{publicKey}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Request customer code",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/otp/request",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{guestToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{customerEmail}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Verify code and convert",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/otp/verify",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{guestToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"challengeId\": \"{{challengeId}}\",\n  \"code\": \"{{otp}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Backend exchange (server only)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/exchange",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "X-ResolveHub-Secret-Key",
+            "value": "{{vault:resolvehub-backend-key}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"externalUserId\": \"EMP-1001\",\n  \"displayName\": \"Rahul Sharma\",\n  \"origin\": \"{{origin}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Guest context",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/customer/context",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{guestToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Verified context",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/customer/context",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{customerToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Convert another guest",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/customer/convert",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{customerToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"guestToken\": \"{{guestToken}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Customer logout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/customer/logout",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{customerToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ]
+      }
+    }
+  ]
+}

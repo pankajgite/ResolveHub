@@ -1,0 +1,23 @@
+.applications fieldset { min-width:0; padding:0; border:0; margin:0 }
+.applications .filters,.applications .tabs,.applications h3 { margin-top:24px }
+.applications .tabs { display:flex; gap:6px; flex-wrap:wrap }
+.applications button:not(.primary) { padding:10px; font-weight:600; font-size:14px; color:#03675f; border-radius:8px }
+.applications button[aria-pressed=true],.applications button:not(.primary):hover { background:#d6f3eb }
+.applications button:disabled { opacity:.55 }
+.applications button.danger { color:#ad3246 }
+.applications article { margin-top:24px; border-top:1px solid var(--line); padding-top:18px }
+.applications p:not(.eyebrow),.applications details { color:var(--muted); font-size:14px; line-height:1.6; margin:14px 0 }
+.applications summary { cursor:pointer }
+.applications label { display:grid; gap:8px; font-size:14px }
+.applications .grid { margin:18px 0 }
+.applications select { padding:10px; background:white; border:1px solid var(--line); border-radius:8px; font:inherit }
+.applications .enable { display:flex; align-items:center }
+.applications input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent) }
+.applications input[type=color] { padding:4px }
+.applications code { display:block; background:#edf5f4; padding:16px; border-radius:10px; margin:14px 0; overflow-wrap:anywhere; user-select:all }
+.applications dialog { width:min(92vw,540px); border:0; padding:26px; border-radius:16px; color:inherit; margin:auto; overflow-wrap:anywhere }
+.applications dialog::backdrop { background:#06282cc2 }
+.applications .sample { display:flex; padding:20px; background:#eef5f6; border-radius:10px }
+.applications .sample div { width:min(100%,280px); background:white; border-radius:12px; border-top:8px solid; padding:18px; box-shadow:0 6px 20px #1232 }
+.applications .grid > * { min-width:0 }
+@media(max-width:700px) { .applications .grid { grid-template-columns:1fr } .applications .bar { gap:8px } }

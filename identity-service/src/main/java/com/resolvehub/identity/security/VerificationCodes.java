@@ -30,10 +30,14 @@ public class VerificationCodes {
     }
 
     public byte[] digest(UUID id, String code) {
+        return boundDigest("STAFF_EMAIL_VERIFY",id,code);
+    }
+
+    public byte[] boundDigest(String purpose, UUID id, String value) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(key);
-            return mac.doFinal(("STAFF_EMAIL_VERIFY:" + id + ":" + code).getBytes(StandardCharsets.US_ASCII));
+            return mac.doFinal((purpose + ":" + id + ":" + value).getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("HMAC unavailable", e);
         }

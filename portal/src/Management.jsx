@@ -6,6 +6,7 @@ import Artwork from './Artwork'
 import { Field, Submit, Loading, ErrorMessage } from './components'
 import { organization, acceptInvitation } from './authApi'
 import './management.css'
+import { Capacity } from './Teams'
 
 const date = value => value ? new Date(value).toLocaleDateString() : '—'
 function explain(error) {
@@ -96,11 +97,11 @@ export function StaffManagement({ user, admin }) {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError('')
     const timer = setTimeout(async () => {
       try {
         const page = await organization('GET','staff',undefined,{...filter,status:filter.status || undefined})
         if (active) {
-          setError('')
           setResult(page)
           if (!page.items.length && filter.page > 0) setFilter({...filter,page:filter.page-1})
         }
@@ -171,12 +172,14 @@ export function StaffManagement({ user, admin }) {
       {loading ? <Loading>Loading staff…</Loading> : result && <>
         {!result.items.length ? <p>No staff found.</p> :
           <table aria-label="Organization staff">
-            <thead><tr><th>Staff member</th><th>Status</th><th>Roles</th><th>Joined</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Staff member</th><th>Status</th><th>Roles</th><th>Joined</th><th>Capacity</th><th>Actions</th></tr></thead>
             <tbody>{result.items.map(m => <tr key={m.membershipId}>
               <td><strong>{m.displayName}</strong><small>{m.email}</small></td>
               <td data-label="Status">{m.status}</td>
               <td data-label="Roles">{m.roles.join(', ') || 'None'}</td>
               <td data-label="Joined">{date(m.joinedAt)}</td>
+              <td><Capacity member={m} editable={admin && m.membershipId!==user.membershipId && m.status==='ACTIVE'}
+                refresh={()=>setFilter({...filter})}/></td>
               <td>{m.membershipId === user.membershipId ? 'You' : admin &&
                 <Actions member={m} run={change} disabled={busy}/>}</td>
             </tr>)}</tbody>

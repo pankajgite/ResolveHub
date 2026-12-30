@@ -1,10 +1,15 @@
 # ResolveHub
 
+**Milestone 2, Phase 10A** adds the [Helpdesk Service](helpdesk-service/README.md)
+on port 8082. Follow [startup, API and verification instructions](doc/phase10a.md).
+Create a separate Helpdesk database and share a dedicated HELPDESK_INTERNAL_TOKEN
+between Identity and Helpdesk only. New tickets start OPEN and unassigned.
+
 **AI-powered, multi-tenant customer support platform for web applications.**
 
 ResolveHub enables organizations to integrate AI-assisted customer support into their existing applications using a reusable Java SDK (including a Spring Boot starter) and an embeddable web widget. Customers can ask questions against organization-specific knowledge, check their own support tickets, or escalate unresolved issues to a human support agent without losing the conversation history.
 
-> **Milestone 1, Phase 5.** Staff registration and authentication run through the WebFlux Gateway. The remaining platform sections describe the target architecture.
+> **Milestone 1, Phase 9.** [Customer authentication](doc/phase9.md) supports guest, email verification and trusted backend exchange. See [teams and capacity](doc/phase8.md), [application setup](doc/phase7.md) and [staff onboarding](doc/phase6.md). Set a dedicated INTEGRATION_HMAC_KEY before starting Identity. Later sections describe the target architecture.
 
 ## Table of Contents
 
@@ -315,7 +320,7 @@ ports private. Distributed login throttling is a production release blocker.
 For tests use a disposable PostgreSQL database and run `mvn verify` from
 the repository root. Run `npm test` from portal/ with Chrome installed.
 Import the [Gateway environment](api-gateway/ResolveHub-Gateway.postman_environment.json)
-and the two collections under identity-service/postman/ for manual testing.
+and the six collections under identity-service/postman/ for manual testing.
 
 ## Development roadmap
 

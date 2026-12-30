@@ -1,5 +1,32 @@
 # ResolveHub Identity Service
 
+Phase 10A applies V12 for ticket permissions. Set HELPDESK_INTERNAL_TOKEN in the
+service .env to the same independently generated 64 hex characters as Helpdesk.
+Without this value the private authorization endpoint denies requests.
+See [Phase 10A](../doc/phase10a.md).
+
+Phase 9 adds V11 and [customer sessions and exchange](../doc/phase9.md).
+Keep CUSTOMER_AUDIENCE distinct from AUTH_AUDIENCE and identical to the Gateway
+setting. Reuse the existing signing files, registration HMAC and SMTP service.
+Customer credentials have no refresh-cookie flow.
+
+Phase 8 adds V9 teams and V10 team permissions. STAFF_CAPACITY_LIMIT defaults
+to 100. See [team authorization and eligibility](../doc/phase8.md) before
+using TeamAccess. Team grants are evaluated against current database state.
+
+For local development, copy `.env.example` to `.env` in this directory
+only if you do not already have one. Fill in the values and restart Identity.
+Spring imports the file from the repository root or service working directory.
+Use Java properties syntax without shell quotes or export. Use forward slashes
+for Windows paths and double any literal backslashes. IntelliJ and system
+environment variables override file values, so remove duplicate entries.
+Keep the ignored file private and use managed secrets in production.
+
+Phase 7 requires INTEGRATION_HMAC_KEY, independent of REGISTRATION_HMAC_KEY.
+Generate 32 random bytes as 64 hex characters and retain them securely across
+restarts. Changing this value invalidates existing backend keys. See the
+[application guide](../doc/phase7.md) for local setup, V8 and rotation.
+
 Java 21, PostgreSQL, Spring Boot and Flyway. Use a dedicated PostgreSQL database.
 Run `mvn -f identity-service/pom.xml spring-boot:run` from the repository root
 after configuring the service environment. The default HTTP port is 8081.
@@ -153,3 +180,11 @@ Implement shared rate limiting and trusted proxy address handling before product
 Do not trust client-supplied forwarding headers. Plan token-history cleanup, audit
 retention and overlapping verification keys before multi-instance deployment.
 Do not enable body, header or bind-parameter logging for credentials.
+## Organization and staff management
+
+Flyway V7 adds staff invitations. Configure PORTAL_BASE_URL for the trusted
+portal origin before sending invitations. See the [Phase 6 guide](../doc/phase6.md)
+for environment defaults, RBAC, locking, lifecycle, API and SMTP smoke testing.
+Import the [management requests](postman/Management.postman_collection.json)
+with the existing authentication collection.
+

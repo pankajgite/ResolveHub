@@ -1,0 +1,225 @@
+{
+  "info": {
+    "name": "ResolveHub Phase 8 · Teams",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "teamId",
+      "value": ""
+    },
+    {
+      "key": "membershipId",
+      "value": ""
+    },
+    {
+      "key": "applicationId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "List teams",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams?page=0&size=20"
+      }
+    },
+    {
+      "name": "Create team",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Technical Support\",\n  \"slug\": \"technical-support\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Team detail",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}"
+      }
+    },
+    {
+      "name": "Rename team",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Client Support\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Change status",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"INACTIVE\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Team roster",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/members?page=0&size=20"
+      }
+    },
+    {
+      "name": "Assign or replace roles",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/members/{{membershipId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"roles\": [\n    \"TEAM_LEAD\",\n    \"SUPPORT_AGENT\"\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "Remove member",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/members/{{membershipId}}"
+      }
+    },
+    {
+      "name": "Mapped applications",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/applications"
+      }
+    },
+    {
+      "name": "Map application",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/applications/{{applicationId}}"
+      }
+    },
+    {
+      "name": "Remove mapping",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/organizations/me/teams/{{teamId}}/applications/{{applicationId}}"
+      }
+    },
+    {
+      "name": "Teams supporting application",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/applications/{{applicationId}}/teams"
+      }
+    },
+    {
+      "name": "My teams",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/my-teams"
+      }
+    },
+    {
+      "name": "My availability",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/my-availability"
+      }
+    },
+    {
+      "name": "Set my availability",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/my-availability",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"available\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Set staff availability",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/availability",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"available\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Set staff capacity",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/capacity",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"maxActiveTickets\": 5\n}"
+        }
+      }
+    }
+  ]
+}

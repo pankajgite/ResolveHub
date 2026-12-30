@@ -14,6 +14,20 @@ public class IdentityAuditLog {
     @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     private UUID tenantId;
+    private UUID applicationId;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    private String metadata;
+
+    public IdentityAuditLog(UUID tenant, UUID staff, String action, String type, UUID target, Instant now,
+                            UUID app, UUID team) {
+        this(tenant,staff,action,type,target,now,app);
+        if (team!=null) metadata = "{\"teamId\":\"" + team + "\"}";
+    }
+
+    public IdentityAuditLog(UUID tenant, UUID staff, String action, String type, UUID target, Instant now, UUID app) {
+        this(tenant,staff,action,type,target,now);
+        applicationId = app;
+    }
     private String actorType;
     private UUID actorId;
     private String action;

@@ -184,7 +184,10 @@ function Registration() {
   </div>
 }
 
-createRoot(document.getElementById('root')).render(<BrowserRouter>
+const root = createRoot(document.getElementById('root'))
+if (import.meta.env.DEV && location.pathname === '/customer-demo') {
+  import('./CustomerDemo').then(({default: CustomerDemo}) => root.render(<CustomerDemo/>))
+} else root.render(<BrowserRouter>
   <AuthProvider>
     <Routes>
       <Route path="/login" element={<Login/>}/>

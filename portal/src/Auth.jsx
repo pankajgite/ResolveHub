@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Settings, StaffManagement } from './Management'
+import Applications from './Applications'
+import Desk from './Desk'
+import { Teams, MyTeams } from './Teams'
 import { Link, NavLink, Navigate, Routes, Route, useNavigate } from 'react-router-dom'
 import MessagesSquare from 'lucide-react/icons/messages-square'
 import LogOut from 'lucide-react/icons/log-out'
@@ -107,7 +110,13 @@ function Dashboard() {
     }).catch(() => { if (active) setError('Could not check your session. Please retry.') })
     const timer = setInterval(check, 60000)
     window.addEventListener('focus', check)
-    return () => { active = false; clearInterval(timer); window.removeEventListener('focus', check) }
+    window.addEventListener('resolvehub:forbidden', check)
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+      window.removeEventListener('resolvehub:forbidden', check)
+    }
   }, [setUser])
   async function signOut() {
     setBusy(true)
@@ -118,11 +127,18 @@ function Dashboard() {
   const settings = can('TENANT_READ')
   const staff = can('STAFF_MANAGE')
   const admin = user.roles.includes('ORG_ADMIN')
+  const apps = admin && can('APPLICATION_MANAGE')
+  const teams = admin && can('TEAM_MANAGE')
   return <div className="dashboard">
     <aside><Brand/><nav aria-label="Workspace">
       <NavLink end to="/dashboard">Dashboard</NavLink>
       {settings && <NavLink to="/dashboard/organization">Organization Settings</NavLink>}
       {staff && <NavLink to="/dashboard/staff">Staff Management</NavLink>}
+      {apps && <NavLink to="/dashboard/applications">Applications</NavLink>}
+      {apps && can('TICKET_READ') && <NavLink to="/dashboard/tickets">Tickets</NavLink>}
+      {apps && can('TICKET_CATEGORY_READ') && <NavLink to="/dashboard/categories">Categories</NavLink>}
+      {teams && <NavLink to="/dashboard/teams">Teams</NavLink>}
+      <NavLink to="/dashboard/my-teams">My Teams</NavLink>
     </nav></aside>
     <div>
       <header><strong>{user.organizationName}</strong>
@@ -131,6 +147,11 @@ function Dashboard() {
       <main>
         <ErrorMessage message={error}/>
         <Routes>
+          {apps && <Route path="applications/:id?" element={<Applications key={user.membershipId} manageTeams={teams} manageKeys={can('API_KEY_ROTATE')}/>}/>}
+          {teams && <Route path="teams/:id?" element={<Teams key={user.membershipId} apps={apps} staff={staff}/>}/>}
+          {apps && can('TICKET_READ') && <Route path="tickets" element={<Desk key={'tickets'+user.membershipId}/>}/>}
+          {apps && can('TICKET_CATEGORY_READ') && <Route path="categories" element={<Desk key={'categories'+user.membershipId} categories manage={can('TICKET_CATEGORY_MANAGE')}/>}/>}
+          <Route path="my-teams" element={<MyTeams key={user.membershipId}/>}/>
           {settings && <Route path="organization" element={<Settings editable={admin && can('TENANT_MANAGE')} onUpdate={name => setUser(u => u && ({...u,organizationName:name}))}/>}/>}
           {staff && <Route path="staff" element={<StaffManagement user={user} admin={admin}/>}/>}
           <Route path="*" element={<Navigate to="/dashboard" replace/>}/>

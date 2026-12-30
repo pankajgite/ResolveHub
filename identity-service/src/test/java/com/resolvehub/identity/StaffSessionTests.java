@@ -25,6 +25,171 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.hikari.connection-init-sql=SET search_path TO session_tests",
         "spring.jpa.properties.hibernate.default_schema=session_tests"})
 class StaffSessionTests {
+    @Autowired com.resolvehub.identity.security.IntegrationCredentials credentials;
+
+    HttpResponse<String> createApp(String jwt) throws Exception {
+        return manage(jwt,"POST",APPS,Map.of("name","HR Portal","slug","hr-portal","description","Employees"));
+    }
+
+    @Test
+    void applicationScopeSecretsAndHistory() throws Exception {
+        String jwt = field(login(),"accessToken");
+        var response = createApp(jwt);
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        var result = json.readTree(response.body());
+        var id = UUID.fromString(result.get("application").get("id").asString());
+        String path = APPS+"/"+id;
+        String secret = result.get("secret").asString();
+        String pub = result.get("publicKey").get("publicValue").asString();
+        var key = UUID.fromString(result.get("backendKey").get("id").asString());
+        assertThat(credentials.backend(secret).orElseThrow().tenantId()).isEqualTo(tenant);
+        assertThat(credentials.backend(secret.substring(0,43)+"0".repeat(43))).isEmpty();
+        assertThat(credentials.backend(pub)).isEmpty();
+        assertThat(credentials.backend("invalid")).isEmpty();
+        assertThat(credentials.widget(pub,"https://example.org")).isEmpty();
+        assertThat(db.queryForObject("""
+            select count(*) from integration_keys where application_id=? and
+            ((kind='SECRET_API' and public_value is null and octet_length(secret_digest)=32)
+            or (kind='PUBLIC_WIDGET' and public_value is not null and secret_digest is null))
+            """,Integer.class,id)).isEqualTo(2);
+        assertThat(manage(jwt,"GET",path+"/widget-config",null).body()).contains("\"enabled\":false");
+        assertThat(createApp(jwt).statusCode()).isEqualTo(409);
+        for (String p : List.of(APPS+"?search=HR&status=ACTIVE&size=1&sort=slug",path,path+"/keys")) {
+            var read = manage(jwt,"GET",p,null);
+            assertThat(read.statusCode()).isEqualTo(200);
+            assertThat(read.body().contains(secret) || read.body().contains("secretDigest")).isFalse();
+        }
+        assertThat(manage(jwt,"GET",APPS+"?search=missing",null).body()).contains("\"total\":0");
+        assertThat(manage(jwt,"GET",APPS+"?sort=other",null).statusCode()).isEqualTo(400);
+        assertThat(manage(jwt,"PATCH",path,Map.of("name","New","slug","change")).body()).contains("hr-portal");
+        UUID other = UUID.randomUUID();
+        addTenant(other,true);
+        String second = field(login(other,password),"accessToken");
+        var otherApp = createApp(second);
+        assertThat(otherApp.statusCode()).isEqualTo(201);
+        assertThat(manage(second,"GET",path,null).statusCode()).isEqualTo(404);
+        assertThat(manage(second,"PATCH",path,Map.of("name","wrong")).statusCode()).isEqualTo(404);
+        assertThat(manage(second,"POST",path+"/keys/"+key+"/rotate",null).statusCode()).isEqualTo(404);
+        for (var invalid : List.of(result.get("publicKey"),json.readTree(otherApp.body()).get("backendKey"))) {
+            var parent = UUID.fromString(invalid.get("id").asString());
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                db.update("update integration_keys set rotated_from_id=? where id=?",parent,key))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        }
+        for (String status : List.of("INACTIVE","ACTIVE")) {
+            assertThat(manage(jwt,"PATCH",path+"/status",Map.of("status",status)).statusCode()).isEqualTo(200);
+            assertThat(credentials.backend(secret).isPresent()).isEqualTo(status.equals("ACTIVE"));
+        }
+        db.update("update integration_keys set not_before=now()-interval '2 hours', expires_at=now()-interval '1 hour' where id=?",key);
+        assertThat(credentials.backend(secret)).isEmpty();
+        assertThat(db.queryForObject("select count(*) from identity_audit_logs where application_id=? and (metadata is not null or action like 'rh%')",
+                Integer.class,id)).isZero();
+        assertThat(db.queryForObject("select count(*) from identity_audit_logs where application_id=? and action='KEY_ISSUED'",
+                Integer.class,id)).isEqualTo(2);
+        UUID restricted = UUID.randomUUID();
+        addTenant(restricted,false);
+        String basic = field(login(restricted,password),"accessToken");
+        assertThat(createApp(basic).statusCode()).isEqualTo(403);
+        assertThat(manage(basic,"GET",APPS,null).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void applicationRollbackAndConcurrentKeyChanges() throws Exception {
+        String jwt = field(login(),"accessToken");
+        // Fail audit persistence after key insertion. Exercise rollback without logging a key row.
+        db.execute("alter table identity_audit_logs add constraint test_abort_key check (tenant_id<>'"+tenant+"' or action<>'KEY_ISSUED')");
+        try {
+            assertThat(createApp(jwt).statusCode()).isGreaterThanOrEqualTo(400);
+            assertThat(db.queryForObject("select count(*) from applications where tenant_id=?",Integer.class,tenant)).isZero();
+            assertThat(db.queryForObject("select count(*) from identity_audit_logs where tenant_id=? and application_id is not null",Integer.class,tenant)).isZero();
+        } finally { db.execute("alter table identity_audit_logs drop constraint test_abort_key"); }
+        var data = json.readTree(createApp(jwt).body());
+        String path = APPS+"/"+data.get("application").get("id").asString();
+        String keys = path+"/keys";
+        String old = data.get("secret").asString();
+        String key = keys+"/"+data.get("backendKey").get("id").asString();
+        assertThat(manage(jwt,"POST",key+"/rotate",Map.of("expiresAt","2001-01-01T00:00:00Z")).statusCode()).isEqualTo(400);
+        assertThat(credentials.backend(old)).isPresent();
+        var results = new ConcurrentLinkedQueue<String>();
+        Callable<Integer> rotate = () -> {
+            var r = manage(jwt,"POST",key+"/rotate",null);
+            if (r.statusCode()==201) results.add(r.body());
+            return r.statusCode();
+        };
+        assertThat(parallel(rotate,rotate)).containsExactlyInAnyOrder(201,409);
+        assertThat(credentials.backend(old)).isEmpty();
+        var fresh = json.readTree(results.remove());
+        String next = fresh.get("secret").asString();
+        assertThat(credentials.backend(next)).isPresent();
+        assertThat(manage(jwt,"POST",keys+"/"+fresh.get("key").get("id").asString()+"/revoke",null).statusCode()).isEqualTo(204);
+        for (String status : List.of("INACTIVE","ACTIVE"))
+            manage(jwt,"PATCH",path+"/status",Map.of("status",status));
+        assertThat(credentials.backend(next)).isEmpty();
+        Callable<Integer> issue = () -> manage(jwt,"POST",keys,Map.of("kind","SECRET_API")).statusCode();
+        assertThat(parallel(issue,issue)).containsExactlyInAnyOrder(201,409);
+    }
+
+    @Test
+    void keyPermissionIsRecheckedForAnExistingToken() throws Exception {
+        String jwt = field(login(),"accessToken");
+        var result = json.readTree(createApp(jwt).body());
+        String path = APPS+"/"+result.get("application").get("id").asString();
+        String key = path+"/keys/"+result.get("backendKey").get("id").asString();
+        UUID admin = db.queryForObject("select id from roles where code='ORG_ADMIN'",UUID.class);
+        UUID permission = db.queryForObject("select id from permissions where code='API_KEY_ROTATE'",UUID.class);
+        assertThat(db.update("delete from role_permissions where role_id=? and permission_id=?",admin,permission)).isOne();
+        try {
+            assertThat(manage(jwt,"GET",path+"/keys",null).statusCode()).isEqualTo(200);
+            assertThat(createApp(jwt).statusCode()).isEqualTo(403);
+            assertThat(manage(jwt,"POST",path+"/keys",Map.of("kind","SECRET_API")).statusCode()).isEqualTo(403);
+            assertThat(manage(jwt,"POST",key+"/rotate",null).statusCode()).isEqualTo(403);
+            assertThat(manage(jwt,"POST",key+"/revoke",null).statusCode()).isEqualTo(403);
+        } finally {
+            db.update("insert into role_permissions(role_id,permission_id) values (?,?)",admin,permission);
+        }
+    }
+
+    @Test
+    void exactOriginsAndWidgetControls() throws Exception {
+        String jwt = field(login(),"accessToken");
+        var data = json.readTree(createApp(jwt).body());
+        String path = APPS+"/"+data.get("application").get("id").asString();
+        String pub = data.get("publicKey").get("publicValue").asString();
+        String widget = path+"/widget-config";
+        String origins = path+"/origins";
+        var input = new HashMap<String,Object>();
+        input.put("enabled",true);
+        input.put("displayName","Support");
+        input.put("welcomeMessage","Need help?");
+        input.put("theme",Map.of("primaryColor","#2563EB","position","BOTTOM_LEFT"));
+        assertThat(manage(jwt,"PUT",widget,input).statusCode()).isEqualTo(409);
+        for (String bad : List.of("null","https://*.org","https://host/a","http://localhost","http://example.org",
+                "https://user@host","https://host?query","https://host#hash","https://host:99999","broken"))
+            assertThat(manage(jwt,"POST",origins,Map.of("origin",bad)).statusCode()).isEqualTo(400);
+        var add = manage(jwt,"POST",origins,Map.of("origin","HTTPS://Example.ORG:443"));
+        assertThat(add.statusCode()).isEqualTo(201);
+        String origin = "https://example.org";
+        assertThat(manage(jwt,"POST",origins,Map.of("origin",origin)).statusCode()).isEqualTo(409);
+        assertThat(credentials.widget(pub,origin)).isPresent();
+        assertThat(credentials.widget(pub,origin+".evil.org")).isEmpty();
+        assertThat(credentials.widget(pub,origin+":444")).isEmpty();
+        assertThat(manage(jwt,"PUT",widget,input).statusCode()).isEqualTo(200);
+        assertThat(manage(jwt,"GET",widget,null).body()).contains("BOTTOM_LEFT");
+        input.put("displayName","<script>");
+        assertThat(manage(jwt,"PUT",widget,input).statusCode()).isEqualTo(400);
+        input.put("displayName","Support");
+        input.put("theme",Map.of("primaryColor","#2563EB","position","BOTTOM_LEFT","css","bad"));
+        assertThat(manage(jwt,"PUT",widget,input).statusCode()).isEqualTo(400);
+        var rotated = manage(jwt,"POST",path+"/keys/"+data.get("publicKey").get("id").asString()+"/rotate",null);
+        String next = json.readTree(rotated.body()).get("key").get("publicValue").asString();
+        assertThat(credentials.widget(pub,origin)).isEmpty();
+        assertThat(credentials.widget(next,origin)).isPresent();
+        assertThat(manage(jwt,"DELETE",origins+"/"+field(add,"id"),null).statusCode()).isEqualTo(204);
+        assertThat(credentials.widget(next,origin)).isEmpty();
+        assertThat(manage(jwt,"GET",widget,null).body()).contains("\"enabled\":false");
+    }
+
     @LocalServerPort int port;
     @Autowired JdbcTemplate db;
     @Autowired PasswordEncoder passwords;
@@ -106,13 +271,335 @@ class StaffSessionTests {
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.resolvehub.identity.service.EmailService mail;
     private final Map<String,String> links = new ConcurrentHashMap<>();
+    private static final String SITE = "https://shop.example.org";
+    private static final String CONTEXT = "customer/context";
+    @Autowired com.resolvehub.identity.security.VerificationCodes verification;
+    private final Map<String,String> customerCodes = new ConcurrentHashMap<>();
+
+    record ClientApp(String admin,String path,String widget,String secret,String pkId,String skId,String originId) {
+        @Override public String toString() { return "ClientApp[redacted]"; }
+    }
+
+    ClientApp clientApp(String admin,String slug,boolean enabled) throws Exception {
+        var result = manage(admin,"POST",APPS,Map.of("name","Shop","slug",slug));
+        assertThat(result.statusCode()).isEqualTo(201);
+        var data=json.readTree(result.body());
+        String path=APPS+"/"+data.get("application").get("id").asString();
+        String originId=field(manage(admin,"POST",path+"/origins",Map.of("origin",SITE)),"id");
+        if (enabled) widget(admin,path,true);
+        return new ClientApp(admin,path,data.get("publicKey").get("publicValue").asString(),field(result,"secret"),
+                data.get("publicKey").get("id").asString(),data.get("backendKey").get("id").asString(),originId);
+    }
+
+    void widget(String admin,String path,boolean enabled) throws Exception {
+        assertThat(manage(admin,"PUT",path+"/widget-config",Map.of("displayName","Shop","enabled",enabled,
+                "theme",Map.of("primaryColor","#123456","position","BOTTOM_LEFT"))).statusCode()).isEqualTo(200);
+    }
+
+    HttpResponse<String> customer(String path,String bearer,String origin,String secret,Object body) throws Exception {
+        var req=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/auth/"+path))
+                .header("Content-Type","application/json");
+        if (bearer!=null) req.header("Authorization","Bearer "+bearer);
+        if (origin!=null) req.header("Origin",origin);
+        if (secret!=null) req.header("X-ResolveHub-Secret-Key",secret);
+        return client.send(req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    HttpResponse<String> browser(String path,String bearer,Object body) throws Exception {
+        return customer(path,bearer,SITE,null,body);
+    }
+
+    String start(ClientApp a) throws Exception {
+        var result=browser("guest",null,Map.of("publicKey",a.widget()));
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(result.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(result.headers().allValues("Set-Cookie")).isEmpty();
+        return field(result,"accessToken");
+    }
+
+    HttpResponse<String> exchange(ClientApp a,String id) throws Exception {
+        return customer("exchange",null,null,a.secret(),Map.of("externalUserId",id,"origin",SITE,"email",email));
+    }
+
+    String otp(String guest,String address) throws Exception {
+        var result=browser("otp/request",guest,Map.of("email",address));
+        assertThat(result.statusCode()).isEqualTo(202);
+        return field(result,"challengeId");
+    }
+
+    HttpResponse<String> verify(String guest,String id,String code) throws Exception {
+        return browser("otp/verify",guest,Map.of("challengeId",id,"code",code));
+    }
+
+    void ageOtp(String id) {
+        db.update("update auth_challenges set issued_at=issued_at-interval '10 minutes', expires_at=expires_at-interval '10 minutes',consumed_at=consumed_at-interval '10 minutes' where id=?",
+                UUID.fromString(id));
+    }
+
+    @Test
+    void guestAndBackendIsolation() throws Exception {
+        var admin=field(login(),"accessToken");
+        var app=clientApp(admin,"shop",false);
+        var body=Map.of("publicKey",app.widget());
+        assertThat(browser("guest",null,body).statusCode()).isEqualTo(401);
+        assertThat(exchange(app,"Emp").statusCode()).isEqualTo(401);
+        widget(admin,app.path(),true);
+        for (String origin : List.of("null",SITE+"/path",SITE+".bad",SITE+":8888","https://*.example.org"))
+            assertThat(customer("guest",null,origin,null,body).statusCode()).isEqualTo(401);
+        assertThat(browser("guest",null,Map.of("publicKey","invalid")).statusCode()).isEqualTo(401);
+        var guest=start(app);
+        var claims=com.nimbusds.jwt.SignedJWT.parse(guest).getJWTClaimsSet();
+        assertThat(claims.getAudience()).containsExactly("resolvehub-customer");
+        assertThat(claims.getSubject()).isEqualTo(claims.getStringClaim("sid"));
+        assertThat(claims.getClaims()).doesNotContainKeys("roles","permissions","membership_id","customer_id");
+        assertThat(claims.getExpirationTime().getTime()-claims.getIssueTime().getTime()).isEqualTo(3600000L);
+        assertThat(db.queryForObject("select count(*) from customer_identities where tenant_id=?",Integer.class,tenant)).isZero();
+        assertThat(get("me",guest).statusCode()).isEqualTo(401);
+        assertThat(browser(CONTEXT,admin,null).statusCode()).isEqualTo(401);
+        assertThat(browser("customer/convert",guest,Map.of("guestToken",guest)).statusCode()).isEqualTo(403);
+        assertThat(customer(CONTEXT,guest,"https://elsewhere.org",null,null).statusCode()).isEqualTo(401);
+        var request=Map.of("externalUserId","Emp","origin",SITE);
+        assertThat(customer("exchange",null,null,"wrong",request).statusCode()).isEqualTo(401);
+        assertThat(customer("exchange",null,SITE,app.secret(),request).statusCode()).isEqualTo(403);
+        String token=field(exchange(app,"Emp"),"accessToken");
+        String id=field(browser(CONTEXT,token,null),"customerId");
+        assertThat(browser("otp/request",token,Map.of("email",email)).statusCode()).isEqualTo(403);
+        assertThat(manage(token,"GET",ORG,null).statusCode()).isEqualTo(401);
+        assertThat(db.queryForObject("select verified_email is null from customer_identities where id=?",Boolean.class,UUID.fromString(id))).isTrue();
+        for (String external : List.of("Emp","emp")) {
+            String other=field(exchange(app,external),"accessToken");
+            assertThat(field(browser(CONTEXT,other,null),"customerId").equals(id)).isEqualTo(external.equals("Emp"));
+        }
+        UUID foreign=UUID.randomUUID();
+        addTenant(foreign,true);
+        for (var other : List.of(clientApp(admin,"another",true),clientApp(field(login(foreign,password),"accessToken"),"shop",true))) {
+            String otherToken=field(exchange(other,"Emp"),"accessToken");
+            assertThat(field(browser(CONTEXT,otherToken,null),"customerId")).isNotEqualTo(id);
+            assertThat(browser("customer/convert",otherToken,Map.of("guestToken",guest)).statusCode()).isEqualTo(403);
+        }
+        assertThat(browser("customer/convert",token,Map.of("guestToken",claims.getSubject())).statusCode()).isEqualTo(401);
+        Callable<Integer> convert=()->browser("customer/convert",token,Map.of("guestToken",guest)).statusCode();
+        assertThat(parallel(convert,convert)).containsExactlyInAnyOrder(204,401);
+        assertThat(browser(CONTEXT,guest,null).statusCode()).isEqualTo(401);
+        assertThat(browser("customer/logout",token,null).statusCode()).isEqualTo(204);
+        assertThat(browser(CONTEXT,token,null).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void customerOtpAttemptsReuseAndAtomicOutbox() throws Exception {
+        var app=clientApp(field(login(),"accessToken"),"shop",true);
+        String first=start(app),second=start(app);
+        String challenge=otp(first,email);
+        assertThat(browser("otp/request",first,Map.of("email",email)).statusCode()).isEqualTo(429);
+        String code=customerCodes.get(email);
+        assertThat(code!=null && code.matches("[0-9]{6}")).isTrue();
+        assertThat(verify(second,challenge,code).statusCode()).isEqualTo(400);
+        for (int i=0;i<5;i++)
+            assertThat(verify(first,challenge,"000000".equals(code)?"000001":"000000").statusCode()).isEqualTo(400);
+        assertThat(db.queryForObject("select attempt_count from auth_challenges where id=?",Integer.class,UUID.fromString(challenge))).isEqualTo(5);
+        assertThat(verify(first,challenge,code).statusCode()).isEqualTo(400);
+        ageOtp(challenge);
+        String expired=otp(first,email);
+        ageOtp(expired);
+        assertThat(verify(first,expired,customerCodes.get(email)).statusCode()).isEqualTo(400);
+        String active=otp(first,email);
+        db.update("update auth_challenges set challenge_digest=? where id=?",
+                verification.boundDigest("CUSTOMER_EMAIL_OTP",UUID.fromString(active),"012345"),UUID.fromString(active));
+        db.execute("alter table outbox_events add constraint fail_conversion check (tenant_id<>'"+tenant+"')");
+        try {
+            assertThat(verify(first,active,"012345").statusCode()).isGreaterThanOrEqualTo(400);
+            assertThat(browser(CONTEXT,first,null).statusCode()).isEqualTo(200);
+            assertThat(db.queryForObject("select count(*) from guest_conversions where tenant_id=?",Integer.class,tenant)).isZero();
+        } finally { db.execute("alter table outbox_events drop constraint fail_conversion"); }
+        var results=new ConcurrentLinkedQueue<String>();
+        Callable<Integer> submit=()->{
+            var r=verify(first,active,"012345");
+            if (r.statusCode()==200) results.add(field(r,"accessToken"));
+            return r.statusCode();
+        };
+        assertThat(parallel(submit,submit)).containsExactlyInAnyOrder(200,401);
+        assertThat(verify(first,active,"012345").statusCode()).isEqualTo(401);
+        String verified=results.remove();
+        String identity=field(browser(CONTEXT,verified,null),"customerId");
+        assertThat(db.queryForObject("select count(*) from outbox_events where tenant_id=? and published_at is null and event_type='GUEST_CONVERTED'",
+                Integer.class,tenant)).isOne();
+        ageOtp(active);
+        String reuse=otp(second,email.toUpperCase(Locale.ROOT));
+        String again=field(verify(second,reuse,customerCodes.get(email)),"accessToken");
+        assertThat(field(browser(CONTEXT,again,null),"customerId")).isEqualTo(identity);
+        var backend=field(exchange(app,email),"accessToken");
+        assertThat(field(browser(CONTEXT,backend,null),"customerId")).isNotEqualTo(identity);
+        db.update("update customer_identities set status='DISABLED' where id=?",UUID.fromString(identity));
+        assertThat(browser(CONTEXT,verified,null).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void customerRevocationDoesNotResurrect() throws Exception {
+        String admin=field(login(),"accessToken");
+        var app=clientApp(admin,"shop",true);
+        String guest=start(app),backend=field(exchange(app,"A"),"accessToken");
+        String path=app.path();
+        assertThat(manage(admin,"POST",path+"/keys/"+app.skId()+"/rotate",null).statusCode()).isEqualTo(201);
+        assertThat(browser(CONTEXT,backend,null).statusCode()).isEqualTo(401);
+        assertThat(exchange(app,"A").statusCode()).isEqualTo(401);
+        assertThat(browser(CONTEXT,guest,null).statusCode()).isEqualTo(200);
+        assertThat(manage(admin,"DELETE",path+"/origins/"+app.originId(),null).statusCode()).isEqualTo(204);
+        assertThat(manage(admin,"POST",path+"/origins",Map.of("origin",SITE)).statusCode()).isEqualTo(201);
+        widget(admin,path,true);
+        assertThat(browser(CONTEXT,guest,null).statusCode()).isEqualTo(401);
+        guest=start(app);
+        widget(admin,path,false);
+        widget(admin,path,true);
+        assertThat(browser(CONTEXT,guest,null).statusCode()).isEqualTo(401);
+        guest=start(app);
+        for (String status : List.of("INACTIVE","ACTIVE"))
+            assertThat(manage(admin,"PATCH",path+"/status",Map.of("status",status)).statusCode()).isEqualTo(200);
+        assertThat(browser(CONTEXT,guest,null).statusCode()).isEqualTo(401);
+        guest=start(app);
+        db.update("update integration_keys set not_before=now()-interval '2 hours',expires_at=now()-interval '1 hour' where id=?",UUID.fromString(app.pkId()));
+        assertThat(browser(CONTEXT,guest,null).statusCode()).isEqualTo(401);
+        assertThat(manage(admin,"POST",path+"/keys/"+app.pkId()+"/revoke",null).statusCode()).isEqualTo(204);
+        assertThat(get("me",admin).statusCode()).isEqualTo(200);
+    }
     private static final String ORG = "/api/v1/organizations/me";
+    private static final String APPS = ORG+"/applications";
+    @Autowired com.resolvehub.identity.service.TeamAccess teamAccess;
+    private static final String TEAMS = ORG+"/teams";
+
+    String team(String jwt,String slug) throws Exception {
+        var result = manage(jwt,"POST",TEAMS,Map.of("name","Technical Support","slug",slug));
+        assertThat(result.statusCode()).isEqualTo(201);
+        return field(result,"id");
+    }
+
+    @Test
+    void teamAdministrationAndIsolation() throws Exception {
+        String jwt = field(login(),"accessToken");
+        String id = team(jwt,"support");
+        String path = TEAMS+"/"+id;
+        assertThat(manage(jwt,"POST",TEAMS,Map.of("name","Duplicate","slug","support")).statusCode()).isEqualTo(409);
+        assertThat(manage(jwt,"PATCH",path,Map.of("name","Specialists","slug","ignored")).body()).contains("Specialists","support");
+        assertThat(manage(jwt,"GET",TEAMS+"?search=SPEC&status=ACTIVE&size=1",null).body()).contains(id);
+        assertThat(manage(jwt,"GET",path+"/members?size=101",null).statusCode()).isEqualTo(400);
+        var other = UUID.randomUUID();
+        addTenant(other,true);
+        String foreign = field(login(other,password),"accessToken");
+        String otherTeam = team(foreign,"support");
+        assertThat(manage(foreign,"GET",path,null).statusCode()).isEqualTo(404);
+        String otherMember = field(get("me",foreign),"membershipId");
+        var otherApp = json.readTree(createApp(foreign).body()).get("application").get("id").asString();
+        var agent = Map.of("roles",List.of("SUPPORT_AGENT"));
+        assertThat(manage(jwt,"PUT",path+"/members/"+otherMember,agent).statusCode()).isEqualTo(404);
+        assertThat(manage(jwt,"PUT",path+"/applications/"+otherApp,null).statusCode()).isEqualTo(404);
+        var address = UUID.randomUUID()+"@example.org";
+        String pending = field(invite(jwt,address),"membershipId");
+        assertThat(manage(jwt,"PUT",path+"/members/"+pending,agent).statusCode()).isEqualTo(409);
+        var local = UUID.fromString(id);
+        for (var pair : List.of(List.of(local,UUID.fromString(otherMember)),List.of(UUID.fromString(otherTeam),UUID.fromString(pending))))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> db.update(
+                    "insert into team_members(tenant_id,team_id,membership_id) values (?,?,?)",tenant,pair.get(0),pair.get(1)))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> db.update(
+                "insert into application_teams(tenant_id,team_id,application_id) values (?,?,?)",tenant,local,UUID.fromString(otherApp)))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        String own = field(get("me",jwt),"membershipId");
+        assertThat(manage(jwt,"PATCH",STAFF+"/"+own+"/capacity",Map.of("maxActiveTickets",5)).statusCode()).isEqualTo(403);
+        assertThat(manage(jwt,"PUT",path+"/members/"+own,agent).statusCode()).isEqualTo(204);
+        for (String role : List.of("ORG_ADMIN","SUPER_ADMIN")) {
+            assertThat(manage(jwt,"PUT",path+"/members/"+own,Map.of("roles",List.of(role))).statusCode()).isEqualTo(400);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> db.update("""
+                insert into team_member_roles(tenant_id,team_id,membership_id,role_id)
+                select ?,?,?,id from roles where code=?
+                """,tenant,local,UUID.fromString(own),role)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        }
+    }
+
+    @Test
+    void liveTeamAccessAndCapacity() throws Exception {
+        String admin = field(login(),"accessToken");
+        var address = UUID.randomUUID()+"@example.org";
+        String mid = field(invite(admin,address),"membershipId");
+        assertThat(accept(links.get(address),password)).isEqualTo(200);
+        String staffJwt = field(employee(tenant,address,password),"accessToken");
+        String target = STAFF+"/"+mid;
+        String one = team(admin,"one"), two = team(admin,"two");
+        String first = TEAMS+"/"+one, second = TEAMS+"/"+two;
+        String roster = first+"/members", member = roster+"/"+mid;
+        UUID teamId = UUID.fromString(one), memberId = UUID.fromString(mid);
+        var lead = Map.of("roles",List.of("TEAM_LEAD"));
+        var agent = Map.of("roles",List.of("SUPPORT_AGENT"));
+        var both = Map.of("roles",List.of("TEAM_LEAD","SUPPORT_AGENT"));
+        assertThat(manage(admin,"PUT",member,lead).statusCode()).isEqualTo(204);
+        assertThat(manage(admin,"PUT",second+"/members/"+mid,agent).statusCode()).isEqualTo(204);
+        assertThat(manage(staffJwt,"GET",roster,null).statusCode()).isEqualTo(200);
+        assertThat(manage(staffJwt,"GET",second+"/members",null).statusCode()).isEqualTo(403);
+        assertThat(manage(staffJwt,"PUT",member,both).statusCode()).isEqualTo(403);
+        assertThat(manage(staffJwt,"GET",TEAMS,null).statusCode()).isEqualTo(403);
+        assertThat(manage(staffJwt,"GET",STAFF,null).statusCode()).isEqualTo(403);
+        assertThat(get("me",staffJwt).body()).doesNotContain("TEAM_LEAD","TEAM_READ","SUPPORT_AGENT");
+        var app = UUID.fromString(json.readTree(createApp(admin).body()).get("application").get("id").asString());
+        var extra = json.readTree(manage(admin,"POST",APPS,Map.of("name","Payroll","slug","payroll")).body()).get("application").get("id").asString();
+        String link = first+"/applications/"+app;
+        Callable<Integer> map = () -> manage(admin,"PUT",link,null).statusCode();
+        assertThat(parallel(map,map)).containsExactly(204,204);
+        assertThat(db.queryForObject("select count(*) from application_teams where tenant_id=?",Integer.class,tenant)).isOne();
+        assertThat(manage(admin,"PUT",second+"/applications/"+app,null).statusCode()).isEqualTo(204);
+        assertThat(manage(admin,"PUT",first+"/applications/"+extra,null).statusCode()).isEqualTo(204);
+        assertThat(manage(admin,"GET",APPS+"/"+app+"/teams",null).body()).contains(one,two);
+        assertThat(manage(staffJwt,"GET",ORG+"/my-teams",null).body()).contains(one,two,extra,"TEAM_LEAD","SUPPORT_AGENT");
+        String self = ORG+"/my-availability";
+        var on = Map.of("available",true);
+        assertThat(manage(staffJwt,"PATCH",self,on).statusCode()).isEqualTo(409);
+        assertThat(manage(staffJwt,"PATCH",target+"/capacity",Map.of("maxActiveTickets",3)).statusCode()).isEqualTo(403);
+        assertThat(manage(staffJwt,"PATCH",STAFF+"/"+field(get("me",admin),"membershipId")+"/availability",on).statusCode()).isEqualTo(403);
+        for (Object bad : List.of(-1,101,1.5,"3"))
+            assertThat(manage(admin,"PATCH",target+"/capacity",Map.of("maxActiveTickets",bad)).statusCode()).isEqualTo(400);
+        assertThat(manage(admin,"PATCH",target+"/capacity",Map.of("maxActiveTickets",5)).statusCode()).isEqualTo(200);
+        assertThat(manage(staffJwt,"PATCH",self,on).statusCode()).isEqualTo(200);
+        assertThat(teamAccess.eligibleAgents(tenant,app,teamId)).isEmpty();
+        assertThat(teamAccess.eligibleAgents(tenant,app,UUID.fromString(two))).hasSize(1);
+        assertThat(manage(admin,"PUT",member,both).statusCode()).isEqualTo(204);
+        assertThat(teamAccess.eligibleAgents(tenant,app,teamId).getFirst().maxActiveTickets()).isEqualTo(5);
+        assertThat(teamAccess.permitsApplication(tenant,teamId,memberId,"TEAM_READ",app)).isTrue();
+        assertThat(manage(admin,"PUT",member,agent).statusCode()).isEqualTo(204);
+        assertThat(manage(staffJwt,"GET",roster,null).statusCode()).isEqualTo(403);
+        assertThat(manage(admin,"DELETE",link,null).statusCode()).isEqualTo(204);
+        assertThat(teamAccess.permitsApplication(tenant,teamId,memberId,"TEAM_READ",app)).isFalse();
+        assertThat(teamAccess.eligibleAgents(tenant,app,teamId)).isEmpty();
+        assertThat(map.call()).isEqualTo(204);
+        for (String resource : List.of(first,APPS+"/"+app)) {
+            assertThat(manage(admin,"PATCH",resource+"/status",Map.of("status","INACTIVE")).statusCode()).isEqualTo(200);
+            assertThat(teamAccess.eligibleAgents(tenant,app,teamId)).isEmpty();
+            assertThat(teamAccess.permitsApplication(tenant,teamId,memberId,"TEAM_READ",app)).isFalse();
+            assertThat(map.call()).isEqualTo(409);
+            assertThat(manage(admin,"PATCH",resource+"/status",Map.of("status","ACTIVE")).statusCode()).isEqualTo(200);
+        }
+        assertThat(manage(admin,"DELETE",member,null).statusCode()).isEqualTo(204);
+        assertThat(manage(staffJwt,"GET",first+"/applications",null).statusCode()).isEqualTo(403);
+        assertThat(manage(admin,"PUT",member,both).statusCode()).isEqualTo(204);
+        for (Integer cap : Arrays.asList(0,null)) {
+            assertThat(manage(admin,"PATCH",target+"/capacity",Collections.singletonMap("maxActiveTickets",cap)).body()).contains("\"available\":false");
+            assertThat(teamAccess.eligibleAgents(tenant,app,teamId)).isEmpty();
+            assertThat(manage(admin,"PATCH",target+"/capacity",Map.of("maxActiveTickets",5)).statusCode()).isEqualTo(200);
+            assertThat(manage(admin,"PATCH",target+"/availability",on).statusCode()).isEqualTo(200);
+        }
+        assertThat(manage(admin,"PATCH",target+"/status",Map.of("status","SUSPENDED")).statusCode()).isEqualTo(204);
+        assertThat(manage(staffJwt,"GET",roster,null).statusCode()).isEqualTo(401);
+        assertThat(teamAccess.eligibleAgents(tenant,app,teamId)).isEmpty();
+        assertThat(manage(admin,"PUT",member,both).statusCode()).isEqualTo(409);
+        assertThat(manage(admin,"DELETE",member,null).statusCode()).isEqualTo(204);
+    }
     private static final String STAFF = ORG + "/staff";
 
     @BeforeEach
     void captureInvites() {
         org.mockito.Mockito.doAnswer(call -> {
             String body = call.getArgument(2);
+            if (body.contains("Code: ")) {
+                customerCodes.put(call.getArgument(0),body.substring(body.length()-6));
+                return null;
+            }
             links.put(call.getArgument(0),body.substring(body.indexOf("#challengeId=")+1));
             return null;
         }).when(mail).send(org.mockito.Mockito.anyString(),org.mockito.Mockito.anyString(),org.mockito.Mockito.anyString());
@@ -264,6 +751,29 @@ class StaffSessionTests {
 
     String hashForFixture() {
         return db.queryForObject("select password_hash from staff_users where id=?",String.class,staff);
+    }
+
+    @Test
+    void exhaustedChallengeCannotActivateAndSuspensionPreservesGrants() throws Exception {
+        String admin = field(login(),"accessToken");
+        String blocked = UUID.randomUUID()+"@example.org";
+        assertThat(invite(admin,blocked).statusCode()).isEqualTo(202);
+        String link = links.get(blocked);
+        for (int attempt = 0; attempt < 5; attempt++)
+            assertThat(accept(link,"short")).isEqualTo(400);
+        assertThat(accept(link,password)).isEqualTo(400);
+        assertThat(db.queryForObject("select attempt_count from auth_challenges where normalized_email=? and invalidated_at is not null",
+                Integer.class,blocked)).isEqualTo(5);
+
+        String address = UUID.randomUUID()+"@example.org";
+        String path = STAFF+"/"+field(invite(admin,address),"membershipId");
+        assertThat(accept(links.get(address),password)).isEqualTo(200);
+        assertThat(manage(admin,"PUT",path+"/admin-role",Map.of("enabled",true)).statusCode()).isEqualTo(204);
+        assertThat(manage(admin,"PATCH",path+"/status",Map.of("status","SUSPENDED")).statusCode()).isEqualTo(204);
+        assertThat(employee(tenant,address,password).statusCode()).isEqualTo(401);
+        assertThat(manage(admin,"PATCH",path+"/status",Map.of("status","ACTIVE")).statusCode()).isEqualTo(204);
+        String restored = field(employee(tenant,address,password),"accessToken");
+        assertThat(manage(restored,"GET",STAFF,null).statusCode()).isEqualTo(200);
     }
 
     @Test

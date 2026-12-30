@@ -18,6 +18,39 @@ import java.util.*;
 @Configuration
 class GatewaySecurity {
     @Bean
+    @org.springframework.core.annotation.Order(1)
+    SecurityWebFilterChain customers(ServerHttpSecurity http, @Value("${identity.jwks}") String uri,
+            @Value("${identity.issuer}") String issuer, @Value("${identity.customer-audience}") String audience,
+            @Value("${identity.audience}") String staffAudience) {
+        var decoder = NimbusReactiveJwtDecoder.withJwkSetUri(uri).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        decoder.setJwtValidator(CustomerClaims.validator(issuer,audience,staffAudience));
+        ReactiveJwtDecoder bounded = token -> decoder.decode(token).timeout(Duration.ofSeconds(6))
+                .onErrorMap(e -> new BadJwtException("Token verification failed"));
+        ServerWebExchangeMatcher routes = exchange -> exchange.getRequest().getMethod()==HttpMethod.POST
+                && (StaffRoutes.CUSTOMERS.contains(exchange.getRequest().getURI().getRawPath())
+                    || StaffRoutes.customerDesk(exchange.getRequest().getURI().getRawPath()))
+                ? ServerWebExchangeMatcher.MatchResult.match() : ServerWebExchangeMatcher.MatchResult.notMatch();
+        return http.securityMatcher(routes).securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+                .requestCache(c->c.disable()).csrf(c->c.disable()).logout(c->c.disable())
+                .authorizeExchange(auth -> auth
+                    .pathMatchers(StaffRoutes.GUEST,StaffRoutes.EXCHANGE).permitAll()
+                    .pathMatchers(StaffRoutes.REQUEST,StaffRoutes.VERIFY).access((a,c) -> a.<org.springframework.security.authorization.AuthorizationResult>map(
+                        user -> new org.springframework.security.authorization.AuthorizationDecision(
+                            user.getPrincipal() instanceof Jwt jwt && "GUEST".equals(jwt.getClaims().get("session_type"))))
+                        .defaultIfEmpty(new org.springframework.security.authorization.AuthorizationDecision(false)))
+                    .pathMatchers(StaffRoutes.CONVERT,StaffRoutes.OWN+"**").access((a,c) -> a.<org.springframework.security.authorization.AuthorizationResult>map(
+                        user -> new org.springframework.security.authorization.AuthorizationDecision(
+                            user.getPrincipal() instanceof Jwt jwt && !"GUEST".equals(jwt.getClaims().get("session_type"))))
+                        .defaultIfEmpty(new org.springframework.security.authorization.AuthorizationDecision(false)))
+                    .anyExchange().authenticated())
+                .exceptionHandling(e->e.authenticationEntryPoint((x,f)->GatewayBoundary.error(x,401,"UNAUTHORIZED"))
+                        .accessDeniedHandler((x,f)->GatewayBoundary.error(x,403,"FORBIDDEN")))
+                .oauth2ResourceServer(o->o.authenticationEntryPoint((x,f)->GatewayBoundary.error(x,401,"UNAUTHORIZED"))
+                        .accessDeniedHandler((x,f)->GatewayBoundary.error(x,403,"FORBIDDEN"))
+                        .jwt(j->j.jwtDecoder(bounded))).build();
+    }
+
+    @Bean
     ReactiveJwtDecoder decoder(@Value("${identity.jwks}") String uri,
                                @Value("${identity.issuer}") String issuer,
                                @Value("${identity.audience}") String audience) {
@@ -67,6 +100,7 @@ class GatewaySecurity {
                 .logout(logout -> logout.disable())
                 .csrf(csrf -> csrf.requireCsrfProtectionMatcher(localUnsafe))
                 .authorizeExchange(auth -> auth
+                        .pathMatchers(StaffRoutes.DESK+"**").authenticated()
                         .pathMatchers(StaffRoutes.ORG, StaffRoutes.ORG + "/**").authenticated()
                         .pathMatchers(HttpMethod.GET, StaffRoutes.ME).authenticated()
                         .pathMatchers(HttpMethod.GET, StaffRoutes.HEALTH).permitAll()

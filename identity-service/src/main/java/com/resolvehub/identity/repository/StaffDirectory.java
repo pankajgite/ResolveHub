@@ -16,7 +16,7 @@ public class StaffDirectory {
 
     private static final String SELECT = """
             SELECT m.id AS membership_id, s.id AS staff_id, s.display_name, s.email,
-                   m.status, m.joined_at, m.created_at,
+                   m.status, m.joined_at, m.created_at, m.is_available, m.max_active_tickets,
                    ARRAY(SELECT r.code FROM membership_roles g JOIN roles r ON r.id=g.role_id
                          WHERE g.tenant_id=m.tenant_id AND g.membership_id=m.id
                          AND r.scope_type='TENANT' ORDER BY r.code) AS roles
@@ -30,7 +30,8 @@ public class StaffDirectory {
                     rs.getString("display_name"), rs.getString("email"), rs.getString("status"),
                     List.of((String[]) rs.getArray("roles").getArray()),
                     rs.getTimestamp("joined_at") == null ? null : rs.getTimestamp("joined_at").toInstant(),
-                    rs.getTimestamp("created_at").toInstant());
+                    rs.getTimestamp("created_at").toInstant(),rs.getBoolean("is_available"),
+                    rs.getObject("max_active_tickets",Integer.class));
 
     public Staff one(UUID tenant, UUID id) {
         return db.sql(SELECT + FROM + " AND m.id=:id").param("tenant",tenant).param("id",id)
@@ -65,7 +66,8 @@ public class StaffDirectory {
             JOIN roles r ON r.id=g.role_id JOIN role_permissions rp ON rp.role_id=r.id
             JOIN permissions p ON p.id=rp.permission_id
             WHERE m.tenant_id=? AND m.id=? AND s.id=? AND m.status='ACTIVE'
-              AND s.status='ACTIVE' AND s.email_verified_at IS NOT NULL AND r.scope_type='TENANT'
+              AND s.status='ACTIVE' AND s.email_verified_at IS NOT NULL AND s.password_hash IS NOT NULL
+              AND r.scope_type='TENANT'
               AND p.code=? AND (NOT ? OR r.code='ORG_ADMIN'))
             """).params(tenant, member, staff, permission, admin).query(Boolean.class).single();
     }
@@ -76,7 +78,8 @@ public class StaffDirectory {
               JOIN membership_roles g ON g.tenant_id=m.tenant_id AND g.membership_id=m.id
               JOIN roles r ON r.id=g.role_id
               WHERE m.tenant_id=? AND m.id<>? AND m.status='ACTIVE' AND s.status='ACTIVE'
-                AND s.email_verified_at IS NOT NULL AND r.code='ORG_ADMIN' AND r.scope_type='TENANT')
+                AND s.email_verified_at IS NOT NULL AND s.password_hash IS NOT NULL
+                AND r.code='ORG_ADMIN' AND r.scope_type='TENANT')
             """).params(tenant,target).query(Boolean.class).single();
     }
 

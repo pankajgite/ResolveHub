@@ -50,6 +50,7 @@ class GatewayTests {
                     }
                     var headers = request.getResponseHeaders();
                     headers.set("Content-Type", "application/json");
+                    if (path.startsWith(ORG+"/applications")) headers.set("Cache-Control","no-store");
                     headers.add("Set-Cookie","RH_REFRESH=fixture; Path=/api/v1/auth/staff; Secure; HttpOnly; SameSite=Lax");
                     headers.add("Set-Cookie","XSRF-TOKEN=fixture; Path=/api/v1/auth/staff; HttpOnly");
                     int status = "deny".equals(request.getRequestURI().getQuery()) ? 403 : 200;
@@ -65,6 +66,7 @@ class GatewayTests {
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry registry) {
+        registry.add("helpdesk.uri", () -> "http://127.0.0.1:" + identity.getAddress().getPort());
         registry.add("identity.uri", () -> "http://127.0.0.1:" + identity.getAddress().getPort());
     }
 
@@ -183,6 +185,140 @@ class GatewayTests {
         assertThat(send(request("GET", root + "/not-an-id")).statusCode()).isEqualTo(404);
         assertThat(send(request("DELETE", member)).statusCode()).isEqualTo(404);
         assertThat(send(request("POST",BASE+"accept-invitation")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void applications() throws Exception {
+        var root = ORG+"/applications";
+        var app = root+"/"+UUID.randomUUID();
+        var key = app+"/keys/"+UUID.randomUUID();
+        String token = signed("");
+        for (String route : List.of(
+                "GET " + root,
+                "POST " + root,
+                "GET " + app,
+                "PATCH " + app,
+                "PATCH " + app + "/status",
+                "GET " + app + "/keys",
+                "POST " + app + "/keys",
+                "POST " + key + "/rotate",
+                "POST " + key + "/revoke",
+                "GET " + app + "/origins",
+                "POST " + app + "/origins",
+                "DELETE " + app + "/origins/" + UUID.randomUUID(),
+                "GET " + app + "/widget-config",
+                "PUT " + app + "/widget-config")) {
+            var parts = route.split(" ");
+            var req = request(parts[0],parts[1]);
+            assertThat(send(req).statusCode()).isEqualTo(401);
+            assertThat(send(req.copy().header("Authorization","Bearer broken")).statusCode()).isEqualTo(401);
+            var response = send(req.header("Authorization",token));
+            assertThat(response.body()).isEqualTo(route);
+            assertThat(received.get().getFirst("Authorization")).isEqualTo(token);
+            assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        }
+        for (String bad : List.of(root+"/",root+"/bad",app+"/validate",key+"/rotate",app+"/keys/"))
+            assertThat(send(request("GET",bad).header("Authorization",token)).statusCode()).isEqualTo(404);
+        assertThat(send(request("DELETE",app).header("Authorization",token)).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void teams() throws Exception {
+        String token = signed("");
+        String id = UUID.randomUUID().toString();
+        for (String route : List.of(
+            "GET /teams",
+            "POST /teams",
+            "GET /teams/%s",
+            "PATCH /teams/%s",
+            "PATCH /teams/%s/status",
+            "GET /teams/%s/members",
+            "PUT /teams/%s/members/%s",
+            "DELETE /teams/%s/members/%s",
+            "GET /teams/%s/applications",
+            "PUT /teams/%s/applications/%s",
+            "DELETE /teams/%s/applications/%s",
+            "GET /applications/%s/teams",
+            "GET /my-teams",
+            "GET /my-availability",
+            "PATCH /my-availability",
+            "PATCH /staff/%s/availability",
+            "PATCH /staff/%s/capacity")) {
+            String[] parts = route.replace("%s",id).split(" ");
+            String path = ORG+parts[1];
+            assertThat(send(request(parts[0],path)).statusCode()).isEqualTo(401);
+            assertThat(send(request(parts[0],path).header("Authorization","Bearer broken")).statusCode()).isEqualTo(401);
+            assertThat(send(request(parts[0],path).header("Authorization",token)).body()).isEqualTo(parts[0]+" "+path);
+            assertThat(received.get().getFirst("Authorization")).isEqualTo(token);
+        }
+        for (String bad : List.of("/teams/", "/teams/bad", "/teams/"+id+"/members/"+id,"/my-teams/extra"))
+            assertThat(send(request("GET",ORG+bad)).statusCode()).isEqualTo(404);
+        assertThat(send(request("DELETE",ORG+"/teams/"+id)).statusCode()).isEqualTo(404);
+    }
+
+    private String customerToken(String type,String audience) throws Exception {
+        String sid=UUID.randomUUID().toString(), customer=UUID.randomUUID().toString();
+        var now=Instant.now();
+        var claims=new JWTClaimsSet.Builder().issuer("resolvehub-identity").audience(audience)
+                .issueTime(Date.from(now.minusSeconds(10))).expirationTime(Date.from(now.plusSeconds(500)))
+                .subject(type.equals("GUEST")?sid:customer).claim("session_type",type).claim("sid",sid);
+        if (!type.equals("GUEST")) claims.claim("customer_id",customer);
+        for (String field : List.of("tenant_id","application_id","jti")) claims.claim(field,UUID.randomUUID().toString());
+        var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("one").build(),claims.build());
+        jwt.sign(new RSASSASigner(key));
+        return "Bearer "+jwt.serialize();
+    }
+
+    @Test
+    void customerRoutesAndCredentials() throws Exception {
+        String guest=customerToken("GUEST","resolvehub-customer");
+        String verified=customerToken("APP_VERIFIED","resolvehub-customer");
+        String staff=signed("");
+        String secret="X-ResolveHub-Secret-Key";
+        for (String path : CUSTOMERS) {
+            assertThat(send(request("GET",path)).statusCode()).isEqualTo(404);
+            assertThat(send(request("POST",path+"/")).statusCode()).isEqualTo(404);
+            var req=request("POST",path).header(secret,"fixture").header("Origin","https://example.org")
+                    .header("X-ResolveHub-Source","spoof").header("Cookie","fixture=1");
+            if (!path.equals(GUEST) && !path.equals(EXCHANGE)) {
+                assertThat(send(request("POST",path)).statusCode()).isEqualTo(401);
+                assertThat(send(request("POST",path).header("Authorization",staff)).statusCode()).isEqualTo(401);
+                req.header("Authorization",path.equals(CONVERT)?verified:guest);
+            }
+            assertThat(send(req).statusCode()).isEqualTo(200);
+            assertThat(received.get().getFirst(secret)).isEqualTo(path.equals(EXCHANGE)?"fixture":null);
+            assertThat(received.get().getFirst("Origin")).isEqualTo("https://example.org");
+            assertThat(received.get().getFirst("Cookie")).isNull();
+            assertThat(received.get().getFirst("X-ResolveHub-Source")).isNotEqualTo("spoof");
+        }
+        assertThat(send(request("GET",ME).header("Authorization",guest)).statusCode()).isEqualTo(401);
+        assertThat(send(request("GET",ORG).header("Authorization",verified)).statusCode()).isEqualTo(401);
+        assertThat(send(request("POST",CONVERT).header("Authorization",guest)).statusCode()).isEqualTo(403);
+        assertThat(send(request("POST",VERIFY).header("Authorization",verified)).statusCode()).isEqualTo(403);
+        assertThat(send(request("POST",REQUEST).header("Authorization",customerToken("GUEST","other"))).statusCode()).isEqualTo(401);
+        assertThat(send(request("POST",AUTH+"customer/context").header("Authorization",
+                customerToken("EMAIL_VERIFIED","resolvehub-customer"))).statusCode()).isEqualTo(200);
+        assertThat(send(request("GET",ME).header("Authorization",staff).header(secret,"fixture")).statusCode()).isEqualTo(200);
+        assertThat(received.get().getFirst(secret)).isNull();
+    }
+
+    @Test
+    void helpdeskBoundary() throws Exception {
+        String path=OWN+"tickets", app=DESK+"applications/"+UUID.randomUUID()+"/categories";
+        String bearer=customerToken("EMAIL_VERIFIED","resolvehub-customer");
+        assertThat(send(request("POST",path).header("Authorization",bearer)
+                .header("Origin","https://example.org").header("Idempotency-Key","unique")
+                .header("X-Helpdesk-Token","spoof")).statusCode()).isEqualTo(200);
+        assertThat(received.get().getFirst("X-Helpdesk-Token")).isNull();
+        assertThat(received.get().getFirst("Origin")).isEqualTo("https://example.org");
+        assertThat(received.get().getFirst("Idempotency-Key")).isEqualTo("unique");
+        assertThat(received.get().getFirst("Authorization")).isEqualTo(bearer);
+        assertThat(send(request("GET",app)).statusCode()).isEqualTo(401);
+        assertThat(send(request("GET",app).header("Authorization",signed(""))).statusCode()).isEqualTo(200);
+        assertThat(send(request("GET",app).header("Authorization",bearer)).statusCode()).isEqualTo(401);
+        assertThat(send(request("POST",path).header("Authorization",customerToken("GUEST","resolvehub-customer"))).statusCode()).isEqualTo(403);
+        assertThat(send(request("GET",path)).statusCode()).isEqualTo(404);
+        assertThat(send(request("POST","/internal/v1/helpdesk/authorize")).statusCode()).isEqualTo(404);
     }
 
     @Test @Order(Integer.MAX_VALUE)

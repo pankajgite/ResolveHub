@@ -1,5 +1,9 @@
 # ResolveHub API Gateway
 
+Phase 10A uses HELPDESK_URI (default http://localhost:8082) for the exact
+[ticket and category routes](../doc/phase10a.md). Never configure the private
+service credential here. The internal Identity authorization path is excluded.
+
 The WebFlux Gateway is the public backend entry point. It owns no business
 data, signing keys or database. Java 21, Spring Boot 4.2.1 and Spring Cloud
 2026.0.1 are inherited from the parent POM.
@@ -29,6 +33,22 @@ No Gateway environment values are required for local defaults.
 
 ## Exact route table
 
+[Phase 9](../doc/phase9.md#api-contracts) adds seven POST operations under
+/api/v1/auth. CUSTOMER_AUDIENCE defaults to resolvehub-customer and must
+match Identity. The separate customer filter chain restricts bearer types.
+Only exchange receives X-ResolveHub-Secret-Key. Customer requests do not
+forward staff cookies. No cross-origin policy is opened.
+
+[Phase 8](../doc/phase8.md#http-contract) adds 17 STAFF operations under
+/api/v1/organizations/me. Team and membership IDs in paths identify
+resources. Identity checks ownership and grants on each request.
+No ticket assignment or agent eligibility route is exposed.
+
+The [application routes](../doc/phase7.md#http-contract) extend the STAFF
+allowlist under /api/v1/organizations/me/applications. The Gateway preserves
+Cache-Control on credential responses and disables transport retry.
+Identity performs live authorization. Credential validation is internal.
+
 The following paths are relative to /api/v1/auth/staff. Gateway forwards
 the original path and method. It does not rewrite paths or retry requests.
 
@@ -37,12 +57,18 @@ the original path and method. It does not rewrite paths or retry requests.
 | POST | /register | Public registration |
 | POST | /verify-email | Registration ID and email challenge |
 | POST | /resend-verification | Registration ID, Identity cooldown applies |
+| POST | /accept-invitation | Public, challenge ID, secret and employee password |
 | GET | /csrf | Bootstrap masked CSRF header value and cookie |
 | POST | /login | CSRF and staff credentials |
 | POST | /refresh | CSRF and refresh cookie |
 | POST | /logout | CSRF and refresh cookie to revoke |
 | GET | /jwks | Public RSA verification keys |
 | GET | /me | Valid STAFF bearer JWT and current Identity session |
+
+The [organization route table](../doc/phase6.md#http-contract) lists the
+additional exact path and method pairs under /api/v1/organizations/me.
+Each requires a validated STAFF bearer JWT and live Identity authorization.
+Member path segments must be canonical hyphenated UUIDs.
 
 GET /actuator/health is local. Other paths, wrong methods, alternative path
 encodings and trailing slash variants are outside the allowlist.

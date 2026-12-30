@@ -44,7 +44,16 @@ class GatewayBoundary implements WebFilter {
         } else {
             var clean = request.mutate().headers(headers -> {
                 for (String name : new ArrayList<>(headers.headerSet().stream().map(Map.Entry::getKey).toList())) {
+                    if (path.equals(StaffRoutes.EXCHANGE) && name.equalsIgnoreCase("X-ResolveHub-Secret-Key")) continue;
+                    if (path.equals(StaffRoutes.OWN+"tickets") && name.equalsIgnoreCase("Idempotency-Key")) continue;
                     if (!ALLOWED.contains(name.toLowerCase(Locale.ROOT))) headers.remove(name);
+                }
+                if (StaffRoutes.CUSTOMERS.contains(path) || StaffRoutes.desk(exchange)) {
+                    headers.remove("Cookie");
+                    headers.remove("X-XSRF-TOKEN");
+                    if (path.equals(StaffRoutes.REQUEST))
+                        headers.set("X-ResolveHub-Source",request.getRemoteAddress()==null ? "unknown"
+                                : request.getRemoteAddress().getAddress().getHostAddress());
                 }
                 headers.set(ID, id);
             }).build();

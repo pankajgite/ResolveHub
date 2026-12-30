@@ -19,11 +19,18 @@ public final class Management {
 
     public record Update(@Size(max=150) @Pattern(regexp="(?s).*\\S.*") String name,
                          @Size(min=1,max=320) @Email String contactEmail) {
-        @AssertTrue public boolean isPresent() { return name != null || contactEmail != null; }
+        public Update {
+            if (name != null) name = name.strip();
+            if (contactEmail != null) contactEmail = contactEmail.strip();
+        }
+        @AssertTrue public boolean isPresent() {
+            return (name != null || contactEmail != null) && (name == null || name.indexOf(0) < 0);
+        }
     }
 
     public record Staff(UUID membershipId, UUID staffId, String displayName, String email,
-                        String status, List<String> roles, Instant joinedAt, Instant createdAt) {}
+                        String status, List<String> roles, Instant joinedAt, Instant createdAt,
+                        boolean available, Integer maxActiveTickets) {}
     public record Page(List<Staff> items, long total, int page, int size) {}
     public record Status(@NotNull TenantMembershipStatus status) {}
     public record Admin(@NotNull Boolean enabled) {}
@@ -31,8 +38,10 @@ public final class Management {
     public record Invite(@NotBlank @Size(max=150) String displayName,
                          @NotBlank @Email @Size(max=320) String email) {
         public Invite {
+            if (displayName != null) displayName = displayName.strip();
             if (email != null) email = email.strip().toLowerCase(Locale.ROOT);
         }
+        @AssertTrue public boolean isValidName() { return displayName == null || displayName.indexOf(0) < 0; }
     }
 
     public record Accept(UUID challengeId, String token, String password) {

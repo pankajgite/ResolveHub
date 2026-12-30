@@ -1,0 +1,202 @@
+{
+  "info": {
+    "name": "ResolveHub Phase 6",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "membershipId",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "type": "string",
+        "value": "{{accessToken}}"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "View organization",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me"
+      }
+    },
+    {
+      "name": "Edit organization",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Example\",\n  \"contactEmail\": \"office@example.org\"\n}"
+        }
+      }
+    },
+    {
+      "name": "List staff",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff?page=0&size=20&sort=name&search="
+      }
+    },
+    {
+      "name": "Staff details",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}"
+      }
+    },
+    {
+      "name": "Invite",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/invitations",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"displayName\": \"Rahul Sharma\",\n  \"email\": \"{{employeeEmail}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Resend",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/resend-invitation"
+      }
+    },
+    {
+      "name": "Cancel",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/cancel-invitation"
+      }
+    },
+    {
+      "name": "Accept",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/staff/accept-invitation",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"challengeId\": \"{{challengeId}}\",\n  \"token\": \"{{invitationToken}}\",\n  \"password\": \"{{employeePassword}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "SUSPENDED",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"SUSPENDED\"\n}"
+        }
+      }
+    },
+    {
+      "name": "ACTIVE",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"ACTIVE\"\n}"
+        }
+      }
+    },
+    {
+      "name": "REVOKED",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/status",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"REVOKED\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Grant admin",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/admin-role",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabled\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Remove admin",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/organizations/me/staff/{{membershipId}}/admin-role",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabled\": false\n}"
+        }
+      }
+    }
+  ]
+}

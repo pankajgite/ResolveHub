@@ -1,0 +1,233 @@
+{
+  "info": {
+    "name": "ResolveHub Helpdesk 10A",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "POST applications/{{applicationId}}/categories",
+      "request": {
+        "method": "POST",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/categories",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Login Issues\",\n  \"slug\": \"login-issues\",\n  \"description\": \"Problems accessing the application\"\n}"
+        }
+      }
+    },
+    {
+      "name": "GET applications/{{applicationId}}/categories",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/categories",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET applications/{{applicationId}}/categories/{{categoryId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/categories/{{categoryId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PATCH applications/{{applicationId}}/categories/{{categoryId}}",
+      "request": {
+        "method": "PATCH",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/categories/{{categoryId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Access\",\n  \"description\": \"Account access\"\n}"
+        }
+      }
+    },
+    {
+      "name": "PATCH applications/{{applicationId}}/categories/{{categoryId}}/status",
+      "request": {
+        "method": "PATCH",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/categories/{{categoryId}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"ACTIVE\"\n}"
+        }
+      }
+    },
+    {
+      "name": "GET applications/{{applicationId}}/tickets",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/tickets",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GET applications/{{applicationId}}/tickets/{{ticketId}}",
+      "request": {
+        "method": "GET",
+        "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/tickets/{{ticketId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "POST customer/categories",
+      "request": {
+        "method": "POST",
+        "url": "{{gateway}}/api/v1/helpdesk/customer/categories",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customerToken}}"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST customer/tickets",
+      "request": {
+        "method": "POST",
+        "url": "{{gateway}}/api/v1/helpdesk/customer/tickets",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customerToken}}"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{submissionKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Cannot sign in\",\n  \"description\": \"Sign in failed\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"priority\": \"MEDIUM\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST customer/tickets/search",
+      "request": {
+        "method": "POST",
+        "url": "{{gateway}}/api/v1/helpdesk/customer/tickets/search",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customerToken}}"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"page\": 0,\n  \"size\": 20,\n  \"status\": \"OPEN\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST customer/tickets/{{ticketId}}/view",
+      "request": {
+        "method": "POST",
+        "url": "{{gateway}}/api/v1/helpdesk/customer/tickets/{{ticketId}}/view",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customerToken}}"
+          },
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    }
+  ]
+}

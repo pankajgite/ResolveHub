@@ -1,0 +1,17 @@
+.teams .pick { background:#f4f8f8; padding:18px; border-radius:12px }
+.teams .pick h3 { margin-top:0 }
+.teams select { width:100%; margin-top:12px; min-width:0 }
+.teams .filters select { width:auto; margin:0 }
+.teams .role-fields { display:flex; flex-wrap:wrap; gap:14px; margin:12px 0 }
+.teams .role-fields label { display:flex; align-items:center }
+.teams article { overflow-wrap:anywhere }
+.teams fieldset { min-inline-size:0 }
+.capacity { min-width:90px; max-width:160px }
+.capacity summary,.capacity button { cursor:pointer; color:var(--accent); padding:8px 0 }
+.capacity input { margin-top:6px; min-width:80px; height:36px }
+@media(max-width:700px) {
+ .capacity { max-width:none }
+ .teams .pick { padding:12px }
+ .teams .filters select { width:100% }
+ .teams .primary { white-space:normal }
+}
