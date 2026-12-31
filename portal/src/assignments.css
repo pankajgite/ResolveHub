@@ -1,0 +1,11 @@
+.desk .routing { background:white; padding:18px; margin-top:16px; border:1px solid var(--line); border-radius:12px }
+.routing summary { cursor:pointer; font-weight:600 }
+.routing label.automatic { display:flex; align-items:center }
+.routing input[type=checkbox] { width:18px; height:18px }
+.route-info { color:var(--muted); line-height:1.5; font-size:12px; margin-top:8px }
+.route-info strong,.ownership strong { color:#a44220; display:block }
+.ownership dialog { width:min(490px,94vw); color:inherit; border:0; padding:0; border-radius:18px }
+.ownership dialog::backdrop { background:#092a36a8 }
+.ownership dialog form { margin:0; padding:24px }
+.ownership button { margin:6px 8px 6px 0 }
+.ownership p { overflow-wrap:anywhere }
