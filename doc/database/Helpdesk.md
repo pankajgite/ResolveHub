@@ -1,4 +1,30 @@
-# Helpdesk database design · Phase 10A
+# Helpdesk database design · Phases 10A and 10B
+
+## V2 routing and assignment
+
+```mermaid
+erDiagram
+    TICKET_CATEGORIES ||--o| CATEGORY_TEAM_MAPPINGS : routes
+    APPLICATION_ROUTING_SETTINGS ||..o{ TICKETS : defaults
+    ASSIGNMENT_GUARDS ||..o{ AGENT_WORKLOADS : serializes
+    ASSIGNMENT_STATE ||..o{ TICKET_ASSIGNMENTS : selects
+    AGENT_WORKLOADS ||--o{ TICKET_ASSIGNMENTS : accounts
+    AGENT_WORKLOADS o|--o{ TICKETS : owns
+    TICKETS ||--o{ TICKET_ASSIGNMENTS : records
+```
+
+V2 adds one versioned route per tenant/application/category, application
+settings, a persistent tenant/team cursor, one tenant guard, and one
+non-negative count per tenant/membership. A partial unique index limits each
+ticket to one unreleased assignment. The ticket and assignment refer to the
+local workload by tenant and membership. History references tickets using
+tenant/application/ticket. Identity team and member UUIDs remain opaque.
+OPEN means no owner. ASSIGNED requires a routed team, owner and timestamp.
+Existing OPEN tickets start due with PENDING. Due, team, personal, history
+and workload indexes support processing and reads. See [locking and
+consistency](../phase10b.md).
+
+## V1 creation
 
 Helpdesk owns resolvehub_helpdesk. Give its runtime user privileges only on
 this database. Identity UUIDs are external identifiers without cross-service

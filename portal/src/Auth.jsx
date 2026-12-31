@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Settings, StaffManagement } from './Management'
 import Applications from './Applications'
 import Desk from './Desk'
+import {TeamTickets} from './Desk'
 import { Teams, MyTeams } from './Teams'
 import { Link, NavLink, Navigate, Routes, Route, useNavigate } from 'react-router-dom'
 import MessagesSquare from 'lucide-react/icons/messages-square'
@@ -138,6 +139,7 @@ function Dashboard() {
       {apps && can('TICKET_READ') && <NavLink to="/dashboard/tickets">Tickets</NavLink>}
       {apps && can('TICKET_CATEGORY_READ') && <NavLink to="/dashboard/categories">Categories</NavLink>}
       {teams && <NavLink to="/dashboard/teams">Teams</NavLink>}
+      <NavLink to="/dashboard/my-tickets">My Tickets</NavLink>
       <NavLink to="/dashboard/my-teams">My Teams</NavLink>
     </nav></aside>
     <div>
@@ -149,7 +151,8 @@ function Dashboard() {
         <Routes>
           {apps && <Route path="applications/:id?" element={<Applications key={user.membershipId} manageTeams={teams} manageKeys={can('API_KEY_ROTATE')}/>}/>}
           {teams && <Route path="teams/:id?" element={<Teams key={user.membershipId} apps={apps} staff={staff}/>}/>}
-          {apps && can('TICKET_READ') && <Route path="tickets" element={<Desk key={'tickets'+user.membershipId}/>}/>}
+          {apps && can('TICKET_READ') && <Route path="tickets" element={<Desk key={'tickets'+user.membershipId} route={can('TICKET_ROUTE_MANAGE')} assign={can('TICKET_ASSIGN')}/>}/>}
+          <Route path="my-tickets" element={<TeamTickets key={user.membershipId}/>}/>
           {apps && can('TICKET_CATEGORY_READ') && <Route path="categories" element={<Desk key={'categories'+user.membershipId} categories manage={can('TICKET_CATEGORY_MANAGE')}/>}/>}
           <Route path="my-teams" element={<MyTeams key={user.membershipId}/>}/>
           {settings && <Route path="organization" element={<Settings editable={admin && can('TENANT_MANAGE')} onUpdate={name => setUser(u => u && ({...u,organizationName:name}))}/>}/>}

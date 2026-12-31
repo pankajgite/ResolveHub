@@ -1,5 +1,8 @@
 package com.resolvehub.helpdesk;
 
+import static com.resolvehub.helpdesk.TicketAssignmentService.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
 import com.resolvehub.helpdesk.Access.Scope;
 import static com.resolvehub.helpdesk.DeskController.*;
 import static org.assertj.core.api.Assertions.*;
@@ -18,6 +21,7 @@ import java.util.concurrent.*;
 class DeskTests {
     @DynamicPropertySource
     static void disposable(DynamicPropertyRegistry env) {
+        env.add("assignment.enabled",()->"false");
         String url=System.getenv("HELPDESK_DB_URL");
         if (url==null || !url.matches("jdbc:postgresql://127[.]0[.]0[.]1:(?!0*5432/)[0-9]+/phase10_desk"))
             throw new IllegalArgumentException("Use isolated phase10_desk");
@@ -34,7 +38,111 @@ class DeskTests {
     Scope owner=new Scope(true,tenant,app,"EMAIL_VERIFIED",UUID.randomUUID());
     NewCategory category=new NewCategory("Login","login",null);
     TicketInput body;
+    @Autowired org.springframework.transaction.PlatformTransactionManager manager;
+    @Autowired WorkQueries work;
+    final Access directory=mock(Access.class);
+    final UUID team=UUID.randomUUID(),agent=UUID.randomUUID(),other=UUID.randomUUID();
+    TicketAssignmentService engine;
+    void tx(Runnable task) {
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(s->task.run());
+    }
+    Key create(String key){return new Key(tenant,app,desk.submit(owner,key,body).id());}
+    void due(Key k){
+        db.sql("update tickets set next_attempt_at=now() where tenant_id=? and application_id=? and id=?")
+            .params(tenant,k.applicationId(),k.id()).update();
+        tx(()->engine.process(k));
+    }
+    Map<String,Object> info(Key k){return work.detail(admin,null,false,k.id());}
+    int load(UUID member){
+        return db.sql("select active_count from agent_workloads where tenant_id=? and membership_id=?")
+            .params(tenant,member).query(Integer.class).optional().orElse(0);
+    }
+    Access.Snapshot agents(UUID...members){
+        return new Access.Snapshot(true,true,Arrays.stream(members).map(m->new Access.Agent(m,1)).toList());
+    }
+    @Test void routingFallbackReassignmentAndReconciliation(){
+        var k=create("first");
+        due(k);
+        assertThat(info(k)).containsEntry("queueReason","NO_VALID_ROUTE");
+        UUID bad=UUID.randomUUID();
+        tx(()->{engine.configure(admin,null,team,true);engine.configure(admin,body.categoryId(),bad,false);});
+        when(directory.lookup(tenant,app,bad,null)).thenReturn(new Access.Snapshot(false,false,List.of()));
+        when(directory.lookup(tenant,app,team,null)).thenReturn(agents());
+        due(k);
+        assertThat(info(k)).containsEntry("routingReason","DEFAULT").containsEntry("queueReason","NO_ELIGIBLE_AGENT");
+        when(directory.lookup(tenant,app,team,null)).thenReturn(agents(agent));
+        due(k);
+        assertThat(load(agent)).isOne();
+        when(directory.lookup(tenant,app,team,agent)).thenReturn(agents());
+        due(k);
+        assertThat(info(k)).containsEntry("reassignmentRequired",false);
+        when(directory.lookup(tenant,app,team,agent)).thenReturn(new Access.Snapshot(true,false,List.of()));
+        due(k);due(k);
+        assertThat(info(k)).containsEntry("reassignmentRequired",true);
+        assertThat(load(agent)).isOne();
+        when(directory.lookup(tenant,app,team,null)).thenReturn(agents(other));
+        long version=((Number)info(k).get("version")).longValue();
+        var request=new Manual(team,other,version,"replacement");
+        assertThatThrownBy(()->tx(()->engine.manual(k,bad,request,()->admin))).isInstanceOf(ResponseStatusException.class);
+        tx(()->engine.manual(k,team,request,()->admin));
+        assertThat(load(agent)).isZero();
+        assertThat(load(other)).isOne();
+        assertThat(work.history(admin,null,k.id())).hasSize(2);
+        assertThat(desk.detail(owner,k.id()).history()).hasSize(2);
+        assertThat(db.sql("select event_type from outbox_events where aggregate_id=?").param(k.id()).query(String.class).list())
+            .containsExactlyInAnyOrder("ticket.created","ticket.assigned","ticket.reassignment_required","ticket.reassigned");
+        assertThat(db.sql("select last_member from assignment_state where tenant_id=? and team_id=?").params(tenant,team)
+            .query(UUID.class).single()).isEqualTo(agent);
+        assertThatThrownBy(()->work.detail(new Scope(true,tenant,app,"STAFF",agent),team,true,k.id()))
+            .isInstanceOf(ResponseStatusException.class);
+    }
+    @Test void competingApplicationsAndDuplicateWorkers() throws Exception {
+        var a=create("a");
+        UUID app2=UUID.randomUUID(),team2=UUID.randomUUID();
+        Scope employee=new Scope(true,tenant,app2,"STAFF",admin.principalId());
+        var cat=desk.create(employee,category);
+        var b=new Key(tenant,app2,desk.submit(new Scope(true,tenant,app2,"APP_VERIFIED",other),"b",
+            new TicketInput("Help","Description",cat.id,null)).id());
+        tx(()->{engine.configure(admin,null,null,true);engine.configure(admin,body.categoryId(),team,false);});
+        try(var pool=Executors.newFixedThreadPool(3)){
+            var go=new CountDownLatch(1);
+            Callable<Void> auto=()->{go.await();tx(()->engine.process(a));return null;};
+            var first=pool.submit(auto);
+            var duplicate=pool.submit(auto);
+            var manual=pool.submit(()->{
+                go.await();
+                try {tx(()->engine.manual(b,null,new Manual(team2,agent,0L,"override"),()->employee));}
+                catch(ResponseStatusException ex){assertThat(ex.getStatusCode().value()).isEqualTo(409);}
+                return true;
+            });
+            go.countDown();first.get();duplicate.get();manual.get();
+        }
+        assertThat(load(agent)).isOne();
+        assertThat(db.sql("select count(*) from ticket_assignments where tenant_id=?").param(tenant).query(Integer.class).single()).isOne();
+        assertThat(info(a).get("routingReason")).isEqualTo("CATEGORY");
+        if(info(a).get("status").equals("OPEN")) assertThat(info(a)).containsEntry("queueReason","AT_CAPACITY");
+    }
+    @Test void unavailableAndAssignmentRollback(){
+        var k=create("rollback");
+        tx(()->engine.configure(admin,null,team,true));
+        when(directory.lookup(tenant,app,team,null))
+            .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE))
+            .thenReturn(agents(agent));
+        due(k);
+        assertThat(info(k)).containsEntry("queueReason","IDENTITY_UNAVAILABLE");
+        db.sql("alter table outbox_events add constraint stop_assignment check(aggregate_id<>'"+k.id()+"' or event_type<>'ticket.assigned')").update();
+        try{
+            assertThatThrownBy(()->due(k)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(load(agent)).isZero();
+            assertThat(work.history(admin,null,k.id())).isEmpty();
+            assertThat(info(k)).containsEntry("status","OPEN");
+        }finally{db.sql("alter table outbox_events drop constraint stop_assignment").update();}
+    }
+
     @BeforeEach void setup() {
+        engine=new TicketAssignmentService(db,directory,new RoundRobinAssignmentStrategy());
+        engine.retry=30;
+        when(directory.lookup(eq(tenant),any(),any(),nullable(UUID.class))).thenReturn(agents(agent));
         body=new TicketInput("  Sign in ","private text",desk.create(admin,category).id,null);
     }
 

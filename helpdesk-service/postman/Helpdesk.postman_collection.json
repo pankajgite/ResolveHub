@@ -228,6 +228,209 @@
           "raw": "{}"
         }
       }
+    },
+  {
+    "name": "GET routing",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/routing",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
     }
-  ]
+  },
+  {
+    "name": "PUT routing",
+    "request": {
+      "method": "PUT",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/routing",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mode": "raw",
+        "raw": "{\n  \"defaultTeamId\": \"{{teamId}}\",\n  \"automatic\": true\n}"
+      }
+    }
+  },
+  {
+    "name": "PUT categories/{{categoryId}}/route",
+    "request": {
+      "method": "PUT",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/categories/{{categoryId}}/route",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mode": "raw",
+        "raw": "{\n  \"teamId\": \"{{teamId}}\"\n}"
+      }
+    }
+  },
+  {
+    "name": "GET work?queue=true",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/work?queue=true",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "GET work?teamId={{teamId}}",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/work?teamId={{teamId}}",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "GET work?teamId={{teamId}}&mine=true",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/work?teamId={{teamId}}&mine=true",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "GET work/{{ticketId}}?teamId={{teamId}}&mine=true",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/work/{{ticketId}}?teamId={{teamId}}&mine=true",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "GET tickets/{{ticketId}}/candidates?teamId={{teamId}}",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/tickets/{{ticketId}}/candidates?teamId={{teamId}}",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "GET tickets/{{ticketId}}/assignments",
+    "request": {
+      "method": "GET",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/tickets/{{ticketId}}/assignments",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "POST tickets/{{ticketId}}/assignments",
+    "request": {
+      "method": "POST",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/tickets/{{ticketId}}/assignments",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mode": "raw",
+        "raw": "{\n  \"teamId\": \"{{teamId}}\",\n  \"membershipId\": \"{{membershipId}}\",\n  \"version\": {{ticketVersion}},\n  \"reason\": \"Manual selection\"\n}"
+      }
+    }
+  },
+  {
+    "name": "POST tickets/{{ticketId}}/assignments?leadTeamId={{teamId}}",
+    "request": {
+      "method": "POST",
+      "url": "{{gateway}}/api/v1/helpdesk/applications/{{applicationId}}/tickets/{{ticketId}}/assignments?leadTeamId={{teamId}}",
+      "header": [
+        {
+          "key": "Authorization",
+          "value": "Bearer {{staffToken}}"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mode": "raw",
+        "raw": "{\n  \"teamId\": \"{{teamId}}\",\n  \"membershipId\": \"{{membershipId}}\",\n  \"version\": {{ticketVersion}},\n  \"reason\": \"Lead selection\"\n}"
+      }
+    }
+  }
+]
 }

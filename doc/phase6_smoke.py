@@ -131,6 +131,7 @@ def run(check_applications=None, phase=None):
                 options = []
                 if desk:
                     env.update(HELPDESK_URI="http://127.0.0.1:18082",
+                               IDENTITY_JWKS_URI="http://127.0.0.1:18081/api/v1/auth/staff/jwks",
                                SPRING_CONFIG_IMPORT="optional:classpath:/smoke-only.properties")
                     env.pop("HELPDESK_INTERNAL_TOKEN", None)
                     if port != 18080:
@@ -138,6 +139,7 @@ def run(check_applications=None, phase=None):
                     if port == 18082:
                         database = url.replace("/phase10_smoke", "/phase10_helpdesk_smoke")
                         env.update(HELPDESK_DB_URL=database, SPRING_DATASOURCE_URL=database)
+                        env.update(ASSIGNMENT_POLL_MS="700", ASSIGNMENT_RETRY_SECONDS="2", ASSIGNMENT_WORKER_ENABLED="true")
                 if port == 18081:
                     env.update(SPRING_DATASOURCE_URL=url, AUTH_PRIVATE_KEY_PATH=str(private),
                                AUTH_PUBLIC_KEY_PATH=str(public), REGISTRATION_HMAC_KEY=secrets.token_hex(32),
@@ -148,7 +150,7 @@ def run(check_applications=None, phase=None):
                     options = ["--spring.mail.properties.mail.smtp." + k + "=false"
                                for k in ("auth", "starttls.enable", "starttls.required")]
                 jar, = Path(module, "target").glob("*.jar")
-                process = subprocess.Popen(["java", "-jar", jar, *options], env=env)
+                process = subprocess.Popen(["java", "-jar", jar.resolve(), *options], env=env, cwd=temp if desk else None)
                 processes.append(process)
                 ready = auth + "jwks" if port == 18081 else "/actuator/health"
                 for _ in range(240):

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import axios from 'axios'
 import {organization,helpdesk} from './authApi'
 import './desk.css'
+import {Routing,Assignment,TeamScope} from './Assignments'
 
 const priority=['LOW','MEDIUM','HIGH','CRITICAL']
 const statuses=['OPEN','ASSIGNED','IN_PROGRESS','WAITING_FOR_CUSTOMER','RESOLVED','REOPENED','CLOSED']
@@ -28,7 +29,11 @@ function useOptions(get) {
   return rows
 }
 const applications=q=>organization('GET','applications',null,q)
-export default function Desk({categories,manage}) {
+export function TeamTickets(){
+  return <TeamScope render={scope=><Directory key={scope.team.id+scope.app+scope.mine} app={scope.app} scope={scope} assign={!scope.mine}/>}/>
+}
+
+export default function Desk({categories,manage,route,assign}) {
   const apps=useOptions(applications)
   const [selected,set]=useState('')
   const app=selected || apps?.[0]?.id
@@ -37,25 +42,27 @@ export default function Desk({categories,manage}) {
     {apps===false?<p role="alert">Cannot load applications.</p>:!apps?<p>Loading…</p>:!apps.length?<p>No active applications.</p>:
       <><label>Application<select value={app} onChange={e=>set(e.target.value)}>
         {apps.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-      <Directory key={app} app={app} categories={categories} manage={manage}/></>}
+      {route&&<Routing key={'routing'+app} app={app}/>}
+      <Directory key={app} app={app} categories={categories} manage={manage} assign={assign}/></>}
   </div>
 }
 
-function Directory({app,categories,manage,post,revision}) {
+function Directory({app,categories,manage,post,revision,scope,assign}) {
   const [q,set]=useState({page:0,size:10,search:''})
   const [data,show]=useState()
   const [item,select]=useState()
   const [error,fail]=useState('')
   const [busy,lock]=useState(false)
-  const path='applications/'+app+(categories?'/categories':'/tickets')
+  const scoped=scope?'?teamId='+scope.team.id+'&mine='+scope.mine:''
+  const path='applications/'+app+(categories?'/categories':scope||assign?'/work':'/tickets')
   useEffect(()=>{
     let live=true
     show(null)
     fail('')
-    const load=post?post('tickets/search',q):helpdesk('GET',path,null,q)
+    const load=post?post('tickets/search',q):helpdesk('GET',path+scoped,null,q)
     load.then(x=>{if(live)show(x)}).catch(()=>{if(live)fail('Could not load records. Check your session.')})
     return ()=>{live=false}
-  },[q,post,path,revision])
+  },[q,post,path,revision,scoped])
   function change(fields){select(null);set({...q,page:0,...fields})}
   async function act(work,write=false) {
     lock(true);fail('')
@@ -77,6 +84,10 @@ function Directory({app,categories,manage,post,revision}) {
   }
   return <section>
     <fieldset disabled={busy}>
+      {scope?.mine&&data&&<p>Active across this organization · {data.activeCount} / {scope.capacity??'Not configured'}</p>}
+      {(assign||scope)&&<div className="pager">
+        {assign&&<button onClick={()=>change({queue:!q.queue})}>{q.queue?'All tickets':'Pending queue'}</button>}
+        <button onClick={()=>change({page:q.page})}>Refresh tickets</button></div>}
       <div className="filters">
         <input type="search" aria-label="Search" placeholder={categories?'Name or slug':'Reference or title'} value={q.search} onChange={e=>change({search:e.target.value})}/>
         <select aria-label="Status" value={q.status||''} onChange={e=>change({status:e.target.value||undefined})}><option value="">All statuses</option>{choices(categories?['ACTIVE','INACTIVE']:statuses)}</select>
@@ -93,7 +104,8 @@ function Directory({app,categories,manage,post,revision}) {
       {!categories&&item&&<article>
         <button onClick={()=>select(null)}>Close details</button>
         <h2>{item.reference} · {item.title}</h2>
-        <p>{item.category} · {item.priority} · {item.status} · Unassigned</p>
+        <p>{item.category} · {item.priority} · {item.status}{item.status==='OPEN'?' · Unassigned':''}</p>
+        {!post&&<Assignment key={item.id} ticket={item} app={app} scope={scope} assign={assign} refresh={()=>change({page:q.page})}/>}
         <p style={{whiteSpace:'pre-wrap'}}>{item.description}</p>
         <h3>Status history</h3>
         {item.history.map((h,i)=><p key={i}>{when(h.occurredAt)} · {h.newStatus}</p>)}
@@ -103,7 +115,9 @@ function Directory({app,categories,manage,post,revision}) {
         <tbody>{data.items.map(x=><tr key={x.id}>{categories?
           <><td>{x.name}</td><td>{x.slug}</td><td>{x.status}</td><td>{manage&&<>
             <button onClick={()=>select(x)}>Edit</button> <button onClick={()=>toggle(x)}>{x.status==='ACTIVE'?'Deactivate':'Activate'}</button></>}</td></>:
-          <><td><button onClick={()=>act(()=>post?post('tickets/'+x.id+'/view',{}):helpdesk('GET',path+'/'+x.id))}>{x.reference}</button></td>
+          <><td><button onClick={()=>act(()=>post?post('tickets/'+x.id+'/view',{}):helpdesk('GET',path+'/'+x.id+scoped))}>{x.reference}</button>
+            {!post&&<div className="route-info">{x.reassignmentRequired&&<strong>Reassignment required</strong>}
+              {x.routedTeamId&&<div>Team · {scope?.team.name||x.routedTeamId}</div>}{x.queueReason?.replaceAll('_',' ')}</div>}</td>
           <td data-label="Title">{x.title}</td><td data-label="Category">{x.category}</td><td data-label="Priority">{x.priority}</td><td data-label="Status">{x.status}</td><td data-label="Created">{when(x.createdAt)}</td></>}</tr>)}</tbody></table>
       </div>}
       <div className="pager"><button disabled={!q.page} onClick={()=>change({page:q.page-1})}>Previous</button>

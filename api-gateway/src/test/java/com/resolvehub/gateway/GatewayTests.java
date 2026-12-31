@@ -321,6 +321,22 @@ class GatewayTests {
         assertThat(send(request("POST","/internal/v1/helpdesk/authorize")).statusCode()).isEqualTo(404);
     }
 
+    @Test
+    void assignmentBoundary() throws Exception {
+        String base=DESK+"applications/"+UUID.randomUUID()+"/";
+        String path=base+"tickets/"+UUID.randomUUID()+"/assignments";
+        for(String spec:List.of("GET work","PUT routing","GET routing","PUT categories/"+UUID.randomUUID()+"/route",
+                "GET tickets/"+UUID.randomUUID()+"/candidates","POST "+path.substring(base.length()))) {
+            var parts=spec.split(" ");
+            assertThat(send(request(parts[0],base+parts[1])).statusCode()).isEqualTo(401);
+            assertThat(send(request(parts[0],base+parts[1]).header("Authorization",signed(""))
+                    .header("X-Helpdesk-Token","spoof")).statusCode()).isEqualTo(200);
+            assertThat(received.get().getFirst("X-Helpdesk-Token")).isNull();
+        }
+        assertThat(send(request("PATCH",path)).statusCode()).isEqualTo(404);
+        assertThat(send(request("POST","/internal/v1/helpdesk/eligibility")).statusCode()).isEqualTo(404);
+    }
+
     @Test @Order(Integer.MAX_VALUE)
     void unavailable() throws Exception {
         identity.stop(0);

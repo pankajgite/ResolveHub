@@ -7,7 +7,7 @@ from uuid import uuid4
 from phase6_smoke import run, call, org, inbox, client
 
 
-def exercise(admin, employee):
+def exercise(admin, employee, assignments=None):
     apps = org + "/applications"
     created = call("POST", apps, dict(name="Payroll", slug="payroll"), admin, 201)
     app = created["application"]["id"]
@@ -58,6 +58,8 @@ def exercise(admin, employee):
     call("POST", own+"tickets", dict(issue,title="different"), user, 409, **headers)
     assert call("GET", scope+"/tickets?status=OPEN&priority=MEDIUM", bearer=admin)["total"] == 1
     call("GET", scope+"/tickets/"+ticket["id"], bearer=admin)
+    if assignments:
+        assignments(admin,employee,app,scope,ticket)
     view = own+"tickets/"+ticket["id"]+"/view"
     call("POST", view, {}, user, Origin=origin)
     second = call("POST",auth+"exchange",dict(origin=origin,externalUserId="staff-1"),

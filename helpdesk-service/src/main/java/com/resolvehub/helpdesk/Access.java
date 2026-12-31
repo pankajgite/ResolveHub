@@ -66,7 +66,27 @@ class Access {
         } catch (RuntimeException invalid) { return false; }
     }
 
+    record Lookup(UUID tenantId,UUID applicationId,UUID teamId,UUID membershipId) {}
+    record Agent(UUID membershipId,int maxActiveTickets) {}
+    record Snapshot(Boolean mapped,Boolean structural,List<Agent> agents) {}
+
+    Snapshot lookup(UUID tenant,UUID app,UUID team,UUID member) {
+        try {
+            var snapshot=identity.post().uri("/internal/v1/helpdesk/eligibility")
+                .body(new Lookup(tenant,app,team,member)).retrieve().body(Snapshot.class);
+            if (snapshot!=null && snapshot.mapped()!=null && snapshot.structural()!=null && snapshot.agents()!=null)
+                return snapshot;
+        } catch (RestClientException unavailable) {
+            // Never interpret transport or credential failures as a negative membership decision.
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     Scope check(Jwt jwt,HttpServletRequest request,UUID application,String operation) {
+        return check(jwt,request,application,operation,null);
+    }
+
+    Scope check(Jwt jwt,HttpServletRequest request,UUID application,String operation,UUID team) {
         boolean staff="STAFF".equals(jwt.getClaimAsString("session_type"));
         if (staff!=(application!=null)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         UUID app=staff?application:UUID.fromString(jwt.getClaimAsString("application_id"));
@@ -77,7 +97,8 @@ class Access {
                 .headers(headers->{
                     headers.setBearerAuth(jwt.getTokenValue());
                     if (!staff) headers.set("Origin",origins.getFirst());
-                }).body(Map.of("applicationId",app,"operation",operation)).retrieve().body(Scope.class);
+                }).body(team==null?Map.of("applicationId",app,"operation",operation):
+                    Map.of("applicationId",app,"operation",operation,"teamId",team)).retrieve().body(Scope.class);
             if (result!=null && result.allowed && app.equals(result.applicationId)
                     && jwt.getClaimAsString("session_type").equals(result.sessionType)
                     && jwt.getClaimAsString("tenant_id").equals(String.valueOf(result.tenantId))

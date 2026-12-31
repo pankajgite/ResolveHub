@@ -40,13 +40,20 @@ public class TeamAccess {
     }
 
     private boolean check(UUID tenant, UUID team, UUID membership, String permission, UUID application) {
-        if (!Set.of("TEAM_READ","TEAM_ROSTER_READ").contains(permission)) return false;
+        if (!Set.of("TEAM_READ","TEAM_ROSTER_READ","TICKET_TEAM_READ","TICKET_ASSIGNED_READ","TICKET_ASSIGN").contains(permission)) return false;
         String sql = "SELECT EXISTS (SELECT 1 " + GRANTS + PERMISSIONS + (application==null ? "" : MAPPING)
                 + " WHERE tm.tenant_id=:tenant AND tm.team_id=:team AND tm.membership_id=:member"
                 + " AND tm.status='ACTIVE' AND p.code=:permission" + (application==null ? "" : " AND a.id=:app") + ")";
         var q = db.sql(sql).param("tenant",tenant).param("team",team).param("member",membership).param("permission",permission);
         if (application!=null) q.param("app",application);
         return q.query(Boolean.class).single();
+    }
+
+    public boolean structural(UUID tenant,UUID application,UUID team,UUID member) {
+        return db.sql("select exists(select 1 "+GRANTS+MAPPING+"""
+            where tm.tenant_id=? and a.id=? and tm.team_id=? and m.id=? and tm.status='ACTIVE'
+              and r.code='SUPPORT_AGENT')
+            """).params(tenant,application,team,member).query(Boolean.class).single();
     }
 
     public List<Agent> eligibleAgents(UUID tenant, UUID application, UUID team) {

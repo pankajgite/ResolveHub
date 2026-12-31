@@ -1,5 +1,9 @@
 # ResolveHub
 
+**Milestone 2, Phase 10B** adds [routing, queues and assignment](doc/phase10b.md).
+Assignment is opt-in per application. The Helpdesk scheduler routes OPEN tickets
+even when automatic assignment is off.
+
 **Milestone 2, Phase 10A** adds the [Helpdesk Service](helpdesk-service/README.md)
 on port 8082. Follow [startup, API and verification instructions](doc/phase10a.md).
 Create a separate Helpdesk database and share a dedicated HELPDESK_INTERNAL_TOKEN

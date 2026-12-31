@@ -1,5 +1,8 @@
 # ResolveHub API Gateway
 
+[Phase 10B](../doc/phase10b.md) adds exact staff routing, work, candidates
+and assignment paths. Private eligibility and authorization are excluded.
+
 Phase 10A uses HELPDESK_URI (default http://localhost:8082) for the exact
 [ticket and category routes](../doc/phase10a.md). Never configure the private
 service credential here. The internal Identity authorization path is excluded.

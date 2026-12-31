@@ -1,5 +1,10 @@
 # ResolveHub Identity Service
 
+[Phase 10B](../doc/phase10b.md) adds V13 team and administrator permissions.
+The service-only eligibility lookup shares the existing Helpdesk credential.
+Keep /internal private. Team grants remain scoped to current mapped teams.
+For regression tests set INTEGRATION_LOCAL_HTTP=false explicitly.
+
 Phase 10A applies V12 for ticket permissions. Set HELPDESK_INTERNAL_TOKEN in the
 service .env to the same independently generated 64 hex characters as Helpdesk.
 Without this value the private authorization endpoint denies requests.

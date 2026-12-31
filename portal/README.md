@@ -1,5 +1,9 @@
 # ResolveHub staff portal
 
+[Phase 10B](../doc/phase10b.md) adds routing settings and pending work to
+Tickets. My Tickets offers a team/application selector for leads and agents.
+Refresh the queue after a worker pass or a concurrent change.
+
 For [Phase 10A](../doc/phase10a.md), start Identity, Helpdesk and Gateway first.
 Administrators can open Categories and Tickets. Verified customers can use the
 development-only /customer-demo with an allowed browser origin.

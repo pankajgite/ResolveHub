@@ -34,7 +34,7 @@ test('admin manages application categories and reads scoped ticket history',asyn
   await expect(page.getByText('Access',{exact:true})).toBeVisible()
   await click('Deactivate')
   await expect(page.getByRole('cell',{name:'INACTIVE'})).toBeVisible()
-  await page.getByRole('link',{name:'Tickets'}).click()
+  await page.getByRole('link',{name:'Tickets',exact:true}).click()
   await page.getByLabel('Priority',{exact:true}).selectOption('MEDIUM')
   await click('RH-000001')
   await expect(page.getByText('Cannot sign in')).toBeVisible()

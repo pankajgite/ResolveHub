@@ -1,5 +1,9 @@
 # ResolveHub Helpdesk Service
 
+[Phase 10B](../doc/phase10b.md) adds V2 and a scheduled worker. Apply
+Identity V13 first. Set matching HELPDESK_INTERNAL_TOKEN values. Review
+ASSIGNMENT_* in .env.example. Automatic assignment defaults off per application.
+
 Java 21 · Spring MVC · port 8082. Start PostgreSQL and Identity first.
 Create a separate resolvehub_helpdesk database and dedicated user. Copy
 .env.example to .env here, fill in credentials and configure the same private

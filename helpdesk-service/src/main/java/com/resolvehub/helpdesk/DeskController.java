@@ -18,6 +18,8 @@ class DeskController {
     static final String C="/applications/{app}/categories", T="/applications/{app}/tickets";
     private final Access access;
     private final DeskService service;
+    private final TicketAssignmentService assignments;
+    private final WorkQueries work;
     private final HttpServletRequest request;
 
     enum State { ACTIVE, INACTIVE }
@@ -69,11 +71,11 @@ class DeskController {
     }
     @GetMapping(T)
     Object list(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@Valid @ModelAttribute Filter filter) {
-        return service.tickets(access.check(jwt,request,app,"TICKET_READ"),filter);
+        return work.list(access.check(jwt,request,app,"TICKET_READ"),null,false,false,filter);
     }
     @GetMapping(T+"/{id}")
     Object ticket(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@PathVariable UUID id) {
-        return service.detail(access.check(jwt,request,app,"TICKET_READ"),id);
+        return work.detail(access.check(jwt,request,app,"TICKET_READ"),null,false,id);
     }
     @PostMapping("/customer/tickets/search")
     Object search(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Filter filter) {
@@ -90,6 +92,55 @@ class DeskController {
         org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     Object invalid() { return Map.of("code","INVALID_REQUEST"); }
+
+    static final String A="/applications/{app}";
+    record Routing(UUID defaultTeamId,@NotNull Boolean automatic) {}
+    record Route(UUID teamId) {}
+    @GetMapping(A+"/routing")
+    Object routing(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app) {
+        return assignments.configuration(access.check(jwt,request,app,"TICKET_ROUTE_MANAGE"));
+    }
+    @PutMapping(A+"/routing") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void routing(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@Valid @RequestBody Routing body) {
+        assignments.configure(access.check(jwt,request,app,"TICKET_ROUTE_MANAGE"),null,body.defaultTeamId,body.automatic);
+    }
+    @PutMapping(C+"/{id}/route") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void mapping(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@PathVariable UUID id,@RequestBody Route body) {
+        assignments.configure(access.check(jwt,request,app,"TICKET_ROUTE_MANAGE"),id,body.teamId,false);
+    }
+    private Access.Scope read(Jwt jwt,UUID app,UUID team,boolean mine) {
+        if(mine && team==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return access.check(jwt,request,app,team==null?"TICKET_READ":mine?"TICKET_ASSIGNED_READ":"TICKET_TEAM_READ",team);
+    }
+    @GetMapping(A+"/work")
+    Object work(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@RequestParam(required=false) UUID teamId,
+                @RequestParam(defaultValue="false") boolean mine,@RequestParam(defaultValue="false") boolean queue,
+                @Valid @ModelAttribute Filter filter) {
+        return work.list(read(jwt,app,teamId,mine),teamId,mine,queue,filter);
+    }
+    @GetMapping(A+"/work/{id}")
+    Object item(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@PathVariable UUID id,
+                @RequestParam(required=false) UUID teamId,@RequestParam(defaultValue="false") boolean mine) {
+        return work.detail(read(jwt,app,teamId,mine),teamId,mine,id);
+    }
+    @GetMapping(T+"/{id}/assignments")
+    Object history(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@PathVariable UUID id,
+                   @RequestParam(required=false) UUID leadTeamId) {
+        return work.history(read(jwt,app,leadTeamId,false),leadTeamId,id);
+    }
+    @GetMapping(T+"/{id}/candidates")
+    Object candidates(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@PathVariable UUID id,
+                      @RequestParam UUID teamId,@RequestParam(required=false) UUID leadTeamId) {
+        var actor=access.check(jwt,request,app,"TICKET_ASSIGN",leadTeamId);
+        return assignments.candidates(new TicketAssignmentService.Key(actor.tenantId(),app,id),leadTeamId,teamId);
+    }
+    @PostMapping(T+"/{id}/assignments") @ResponseStatus(HttpStatus.NO_CONTENT)
+    void assign(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID app,@PathVariable UUID id,
+                @RequestParam(required=false) UUID leadTeamId,@Valid @RequestBody TicketAssignmentService.Manual body) {
+        var actor=access.check(jwt,request,app,"TICKET_ASSIGN",leadTeamId);
+        assignments.manual(new TicketAssignmentService.Key(actor.tenantId(),app,id),leadTeamId,body,
+            ()->access.check(jwt,request,app,"TICKET_ASSIGN",leadTeamId));
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<?> failure(ResponseStatusException ex) {

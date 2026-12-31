@@ -96,9 +96,11 @@ class StaffRoutes {
         if (!path.startsWith(DESK)) return false;
         String base=DESK+"applications/"+UUID_PATH+"/";
         return switch(request.getMethod().name()) {
-            case "GET" -> path.matches(base+"(categories|tickets)(/"+UUID_PATH+")?");
+            case "GET" -> path.matches(base+"(categories|tickets|work)(/"+UUID_PATH+")?")
+                    || path.matches(base+"(routing|tickets/"+UUID_PATH+"/(assignments|candidates))");
+            case "PUT" -> path.matches(base+"(routing|categories/"+UUID_PATH+"/route)");
             case "PATCH" -> path.matches(base+"categories/"+UUID_PATH+"(/status)?");
-            case "POST" -> customerDesk(path) || path.matches(base+"categories");
+            case "POST" -> customerDesk(path) || path.matches(base+"(categories|tickets/"+UUID_PATH+"/assignments)");
             default -> false;
         };
     }

@@ -16,10 +16,10 @@ class HelpdeskSecurity {
             try { return staff.decode(token); }
             catch (JwtException invalidStaff) { return customers.decoder().decode(token); }
         };
-        return http.securityMatcher("/internal/v1/helpdesk/authorize")
+        return http.securityMatcher("/internal/v1/helpdesk/authorize","/internal/v1/helpdesk/eligibility")
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(c->c.disable()).requestCache(c->c.disable())
-            .authorizeHttpRequests(a->a.anyRequest().authenticated())
+            .authorizeHttpRequests(a->a.requestMatchers("/internal/v1/helpdesk/eligibility").permitAll().anyRequest().authenticated())
             .oauth2ResourceServer(o->o.jwt(j->j.decoder(profiles))).build();
     }
 }
